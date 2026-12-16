@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureStudentCode;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -12,7 +13,15 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        $middleware->alias([
+            'student.code' => EnsureStudentCode::class,
+        ]);
+
+        $middleware->redirectGuestsTo(
+            fn (Request $request): string => $request->is('admin*')
+                ? route('admin.login')
+                : route('student.access'),
+        );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

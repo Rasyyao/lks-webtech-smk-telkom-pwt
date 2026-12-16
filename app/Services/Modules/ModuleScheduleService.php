@@ -60,6 +60,12 @@ class ModuleScheduleService
         $this->validateWeights((int) $module->backend_weight, (int) $module->frontend_weight);
         $this->validateSchedule($module->opens_at, $module->closes_at, requireSchedule: true);
 
+        if ($module->checked_version === null || $module->checked_version !== $module->version) {
+            throw ValidationException::withMessages([
+                'status' => 'Run the module check and score 100 on the current version before publishing.',
+            ]);
+        }
+
         $module->forceFill([
             'status' => ModuleStatus::Published,
         ])->save();

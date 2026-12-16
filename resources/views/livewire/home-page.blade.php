@@ -124,6 +124,83 @@
             </div>
         @endif
     </section>
+
+    {{-- Submission Form --}}
+    @if ($ongoingModule !== null)
+        @php
+            $activeStudent = app(\App\Services\Students\StudentSessionService::class)->current(request());
+            $hasActiveSubmission = $activeStudent !== null
+                && app(\App\Services\Submissions\SubmissionService::class)->hasActiveSubmission($activeStudent);
+        @endphp
+
+        <section class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
+            <p class="text-xs font-semibold uppercase tracking-widest text-school-muted">Submission</p>
+            <h2 class="mt-1 text-lg font-bold text-school-dark">Upload your work</h2>
+
+            @if ($activeStudent === null)
+                <p class="mt-2 text-sm text-school-muted">
+                    Enter your personal access code to upload your backend and/or frontend ZIP files (up to 50 MB each).
+                </p>
+                <a
+                    href="{{ route('student.access') }}"
+                    class="mt-4 inline-flex items-center rounded-lg bg-school-primary px-4 py-2 text-sm font-medium text-white hover:bg-school-primary-dark"
+                >
+                    Enter access code to submit
+                </a>
+            @elseif ($hasActiveSubmission)
+                <div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                    You already have a submission queued or running. Wait for it to finish before submitting again.
+                    <a href="{{ route('student.dashboard') }}" class="ml-1 font-semibold underline">View dashboard</a>
+                </div>
+            @else
+                <form
+                    method="POST"
+                    action="{{ route('modules.submissions.store', $ongoingModule) }}"
+                    enctype="multipart/form-data"
+                    class="mt-4 space-y-4"
+                >
+                    @csrf
+
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label for="backend_zip" class="block text-sm font-medium text-school-dark">Backend ZIP (max 50 MB)</label>
+                            <input
+                                id="backend_zip"
+                                name="backend_zip"
+                                type="file"
+                                accept=".zip,application/zip"
+                                class="mt-1 block w-full text-sm text-school-dark"
+                            >
+                            @error('backend_zip')
+                                <p class="mt-1 text-xs text-school-primary">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <div>
+                            <label for="frontend_zip" class="block text-sm font-medium text-school-dark">Frontend ZIP (max 50 MB)</label>
+                            <input
+                                id="frontend_zip"
+                                name="frontend_zip"
+                                type="file"
+                                accept=".zip,application/zip"
+                                class="mt-1 block w-full text-sm text-school-dark"
+                            >
+                            @error('frontend_zip')
+                                <p class="mt-1 text-xs text-school-primary">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    </div>
+
+                    <button
+                        type="submit"
+                        class="rounded-lg bg-school-primary px-5 py-2.5 text-sm font-medium text-white hover:bg-school-primary-dark"
+                    >
+                        Submit
+                    </button>
+                </form>
+            @endif
+        </section>
+    @endif
 </div>
 
 <script>

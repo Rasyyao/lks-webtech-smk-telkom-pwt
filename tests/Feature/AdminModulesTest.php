@@ -4,10 +4,6 @@ namespace Tests\Feature;
 
 use App\Enums\ModuleFileType;
 use App\Enums\ModuleStatus;
-use App\Filament\Resources\Modules\Pages\CreateModule;
-use App\Filament\Resources\Modules\Pages\EditModule;
-use App\Filament\Resources\Modules\Pages\ListModules;
-use App\Filament\Resources\Modules\RelationManagers\FilesRelationManager;
 use App\Models\Module;
 use App\Models\ModuleFile;
 use App\Models\Setting;
@@ -16,7 +12,6 @@ use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use Livewire\Livewire;
 use Tests\TestCase;
 
 class AdminModulesTest extends TestCase
@@ -45,19 +40,16 @@ class AdminModulesTest extends TestCase
         $this->actingAs($admin);
 
         // 18 Dec 2026 08:00 WIB -> 01:00 UTC; 18 Dec 2026 17:00 WIB -> 10:00 UTC
-        Livewire::test(CreateModule::class)
-            ->fillForm([
-                'title' => 'Product Catalog',
-                'slug' => 'product-catalog',
-                'description' => 'Build a product catalog API and Vue frontend.',
-                'status' => ModuleStatus::Draft->value,
-                'opens_at' => '2026-12-18 08:00:00',
-                'closes_at' => '2026-12-18 17:00:00',
-                'backend_weight' => 50,
-                'frontend_weight' => 50,
-            ])
-            ->call('create')
-            ->assertHasNoFormErrors();
+        $this->post('/admin/modules', [
+            'title' => 'Product Catalog',
+            'slug' => 'product-catalog',
+            'description' => 'Build a product catalog API and Vue frontend.',
+            'status' => ModuleStatus::Draft->value,
+            'opens_at' => '2026-12-18T08:00',
+            'closes_at' => '2026-12-18T17:00',
+            'backend_weight' => 50,
+            'frontend_weight' => 50,
+        ])->assertRedirect();
 
         $module = Module::query()->where('slug', 'product-catalog')->first();
         $this->assertNotNull($module);
@@ -67,14 +59,16 @@ class AdminModulesTest extends TestCase
         $this->assertSame(50, $module->backend_weight);
         $this->assertSame(50, $module->frontend_weight);
 
-        Livewire::test(EditModule::class, ['record' => $module->getRouteKey()])
-            ->fillForm([
-                'title' => 'Product Catalog v2',
-                'backend_weight' => 60,
-                'frontend_weight' => 40,
-            ])
-            ->call('save')
-            ->assertHasNoFormErrors();
+        $this->put("/admin/modules/{$module->id}", [
+            'title' => 'Product Catalog v2',
+            'slug' => 'product-catalog',
+            'description' => 'Updated description.',
+            'status' => ModuleStatus::Draft->value,
+            'opens_at' => '2026-12-18T08:00',
+            'closes_at' => '2026-12-18T17:00',
+            'backend_weight' => 60,
+            'frontend_weight' => 40,
+        ])->assertRedirect("/admin/modules/{$module->id}/edit");
 
         $module->refresh();
         $this->assertSame('Product Catalog v2', $module->title);
@@ -93,44 +87,35 @@ class AdminModulesTest extends TestCase
         ]);
 
         // Weights do not total 100
-        Livewire::test(CreateModule::class)
-            ->fillForm([
-                'title' => 'Bad Weights',
-                'slug' => 'bad-weights',
-                'status' => ModuleStatus::Draft->value,
-                'backend_weight' => 60,
-                'frontend_weight' => 60,
-            ])
-            ->call('create')
-            ->assertHasFormErrors(['frontend_weight']);
+        $this->post('/admin/modules', [
+            'title' => 'Bad Weights',
+            'slug' => 'bad-weights',
+            'status' => ModuleStatus::Draft->value,
+            'backend_weight' => 60,
+            'frontend_weight' => 60,
+        ])->assertSessionHasErrors(['frontend_weight']);
 
         // closes_at <= opens_at
-        Livewire::test(CreateModule::class)
-            ->fillForm([
-                'title' => 'Bad Schedule',
-                'slug' => 'bad-schedule',
-                'status' => ModuleStatus::Draft->value,
-                'opens_at' => '2026-12-20 12:00:00',
-                'closes_at' => '2026-12-20 10:00:00',
-                'backend_weight' => 50,
-                'frontend_weight' => 50,
-            ])
-            ->call('create')
-            ->assertHasFormErrors(['closes_at']);
+        $this->post('/admin/modules', [
+            'title' => 'Bad Schedule',
+            'slug' => 'bad-schedule',
+            'status' => ModuleStatus::Draft->value,
+            'opens_at' => '2026-12-20T12:00',
+            'closes_at' => '2026-12-20T10:00',
+            'backend_weight' => 50,
+            'frontend_weight' => 50,
+        ])->assertSessionHasErrors(['closes_at']);
 
         // closes_at after final_deadline_at
-        Livewire::test(CreateModule::class)
-            ->fillForm([
-                'title' => 'After Deadline',
-                'slug' => 'after-deadline',
-                'status' => ModuleStatus::Draft->value,
-                'opens_at' => '2027-01-17 08:00:00',
-                'closes_at' => '2027-01-18 01:00:00',
-                'backend_weight' => 50,
-                'frontend_weight' => 50,
-            ])
-            ->call('create')
-            ->assertHasFormErrors(['closes_at']);
+        $this->post('/admin/modules', [
+            'title' => 'After Deadline',
+            'slug' => 'after-deadline',
+            'status' => ModuleStatus::Draft->value,
+            'opens_at' => '2027-01-17T08:00',
+            'closes_at' => '2027-01-18T01:00',
+            'backend_weight' => 50,
+            'frontend_weight' => 50,
+        ])->assertSessionHasErrors(['closes_at']);
     }
 
     public function test_admin_can_upload_soal_media_and_dump_files_to_private_disk(): void
@@ -142,39 +127,24 @@ class AdminModulesTest extends TestCase
 
         $module = Module::factory()->create(['version' => 1]);
 
-        Livewire::test(FilesRelationManager::class, [
-            'ownerRecord' => $module,
-            'pageClass' => EditModule::class,
-        ])
-            ->callTableAction('create', data: [
-                'type' => ModuleFileType::Soal->value,
-                'path' => UploadedFile::fake()->create('soal.pdf', 100, 'application/pdf'),
-            ])
-            ->assertHasNoTableActionErrors();
+        $this->post("/admin/modules/{$module->id}/files", [
+            'type' => ModuleFileType::Soal->value,
+            'file' => UploadedFile::fake()->create('soal.pdf', 100, 'application/pdf'),
+        ])->assertRedirect();
 
         $this->assertSame(1, $module->fresh()->version);
 
-        Livewire::test(FilesRelationManager::class, [
-            'ownerRecord' => $module,
-            'pageClass' => EditModule::class,
-        ])
-            ->callTableAction('create', data: [
-                'type' => ModuleFileType::Media->value,
-                'path' => UploadedFile::fake()->create('assets.zip', 200, 'application/zip'),
-            ])
-            ->assertHasNoTableActionErrors();
+        $this->post("/admin/modules/{$module->id}/files", [
+            'type' => ModuleFileType::Media->value,
+            'file' => UploadedFile::fake()->create('assets.zip', 200, 'application/zip'),
+        ])->assertRedirect();
 
         $this->assertSame(1, $module->fresh()->version);
 
-        Livewire::test(FilesRelationManager::class, [
-            'ownerRecord' => $module,
-            'pageClass' => EditModule::class,
-        ])
-            ->callTableAction('create', data: [
-                'type' => ModuleFileType::Dump->value,
-                'path' => UploadedFile::fake()->create('schema.sql', 50, 'text/plain'),
-            ])
-            ->assertHasNoTableActionErrors();
+        $this->post("/admin/modules/{$module->id}/files", [
+            'type' => ModuleFileType::Dump->value,
+            'file' => UploadedFile::fake()->create('schema.sql', 50, 'text/plain'),
+        ])->assertRedirect();
 
         $this->assertSame(2, $module->fresh()->version);
 
@@ -187,11 +157,8 @@ class AdminModulesTest extends TestCase
         $this->assertSame('schema.sql', $dumpFile->original_name);
         Storage::disk('local')->assertExists($dumpFile->path);
 
-        Livewire::test(FilesRelationManager::class, [
-            'ownerRecord' => $module,
-            'pageClass' => EditModule::class,
-        ])
-            ->callTableAction('delete', $dumpFile);
+        $this->delete("/admin/modules/{$module->id}/files/{$dumpFile->id}")
+            ->assertRedirect();
 
         Storage::disk('local')->assertMissing($dumpFile->path);
         $this->assertSame(3, $module->fresh()->version);
@@ -213,26 +180,28 @@ class AdminModulesTest extends TestCase
             'closes_at' => null,
         ]);
 
-        Livewire::test(ListModules::class)
-            ->callTableAction('publish', $unscheduled);
+        $this->post("/admin/modules/{$unscheduled->id}/publish")
+            ->assertSessionHasErrors('opens_at');
 
         $this->assertSame(ModuleStatus::Draft, $unscheduled->fresh()->status);
 
-        // Can publish with valid schedule
+        // Can publish with valid schedule and passed module check
         $scheduled = Module::factory()->create([
             'status' => ModuleStatus::Draft,
             'opens_at' => Carbon::create(2026, 12, 18, 8, 0, 0, 'Asia/Jakarta')->utc(),
             'closes_at' => Carbon::create(2026, 12, 18, 17, 0, 0, 'Asia/Jakarta')->utc(),
+            'version' => 1,
+            'checked_version' => 1,
         ]);
 
-        Livewire::test(ListModules::class)
-            ->callTableAction('publish', $scheduled);
+        $this->post("/admin/modules/{$scheduled->id}/publish")
+            ->assertRedirect();
 
         $this->assertSame(ModuleStatus::Published, $scheduled->fresh()->status);
 
         // Can archive
-        Livewire::test(EditModule::class, ['record' => $scheduled->getRouteKey()])
-            ->callAction('archive');
+        $this->post("/admin/modules/{$scheduled->id}/archive")
+            ->assertRedirect();
 
         $this->assertSame(ModuleStatus::Archived, $scheduled->fresh()->status);
     }

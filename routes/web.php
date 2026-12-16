@@ -1,6 +1,16 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminAuthController;
+use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\AdminEventSettingsController;
+use App\Http\Controllers\Admin\AdminLeaderboardController;
+use App\Http\Controllers\Admin\AdminModuleController;
+use App\Http\Controllers\Admin\AdminStudentController;
+use App\Http\Controllers\Admin\AdminSubmissionController;
 use App\Http\Controllers\PublicModuleFileController;
+use App\Http\Controllers\StudentAccessController;
+use App\Http\Controllers\StudentDashboardController;
+use App\Http\Controllers\StudentSubmissionController;
 use App\Livewire\HomePage;
 use Illuminate\Support\Facades\Route;
 
@@ -8,3 +18,59 @@ Route::get('/', HomePage::class)->name('home');
 
 Route::get('/modules/{module}/files/{file}', PublicModuleFileController::class)
     ->name('modules.files.download');
+
+Route::get('/access', [StudentAccessController::class, 'show'])->name('student.access');
+Route::post('/access', [StudentAccessController::class, 'store'])->name('student.access.store');
+Route::post('/access/logout', [StudentAccessController::class, 'destroy'])->name('student.access.logout');
+
+Route::post('/modules/{module}/submissions', [StudentSubmissionController::class, 'store'])
+    ->middleware('student.code')
+    ->name('modules.submissions.store');
+
+Route::get('/dashboard', [StudentDashboardController::class, 'index'])
+    ->middleware('student.code')
+    ->name('student.dashboard');
+
+Route::get('/submissions/{submission}', [StudentDashboardController::class, 'showSubmission'])
+    ->name('student.submissions.show');
+
+Route::prefix('admin')->name('admin.')->group(function (): void {
+    Route::get('/login', [AdminAuthController::class, 'showLogin'])->name('login');
+    Route::post('/login', [AdminAuthController::class, 'login'])->name('login.store');
+
+    Route::middleware('auth')->group(function (): void {
+        Route::post('/logout', [AdminAuthController::class, 'logout'])->name('logout');
+        Route::get('/', AdminDashboardController::class)->name('dashboard');
+
+        Route::get('/students', [AdminStudentController::class, 'index'])->name('students.index');
+        Route::get('/students/create', [AdminStudentController::class, 'create'])->name('students.create');
+        Route::post('/students', [AdminStudentController::class, 'store'])->name('students.store');
+        Route::get('/students/{student}/edit', [AdminStudentController::class, 'edit'])->name('students.edit');
+        Route::put('/students/{student}', [AdminStudentController::class, 'update'])->name('students.update');
+        Route::post('/students/{student}/replace-code', [AdminStudentController::class, 'replaceCode'])->name('students.replace-code');
+        Route::post('/students/{student}/toggle-active', [AdminStudentController::class, 'toggleActive'])->name('students.toggle-active');
+
+        Route::get('/modules', [AdminModuleController::class, 'index'])->name('modules.index');
+        Route::get('/modules/create', [AdminModuleController::class, 'create'])->name('modules.create');
+        Route::post('/modules', [AdminModuleController::class, 'store'])->name('modules.store');
+        Route::get('/modules/{module}/edit', [AdminModuleController::class, 'edit'])->name('modules.edit');
+        Route::put('/modules/{module}', [AdminModuleController::class, 'update'])->name('modules.update');
+        Route::post('/modules/{module}/publish', [AdminModuleController::class, 'publish'])->name('modules.publish');
+        Route::post('/modules/{module}/archive', [AdminModuleController::class, 'archive'])->name('modules.archive');
+        Route::post('/modules/{module}/check', [AdminModuleController::class, 'check'])->name('modules.check');
+        Route::post('/modules/{module}/import-collection', [AdminModuleController::class, 'importCollection'])->name('modules.import-collection');
+        Route::put('/modules/{module}/test-items', [AdminModuleController::class, 'updateTestItems'])->name('modules.test-items.update');
+        Route::post('/modules/{module}/files', [AdminModuleController::class, 'storeFile'])->name('modules.files.store');
+        Route::delete('/modules/{module}/files/{file}', [AdminModuleController::class, 'destroyFile'])->name('modules.files.destroy');
+
+        Route::get('/submissions', [AdminSubmissionController::class, 'index'])->name('submissions.index');
+        Route::get('/submissions/{submission}', [AdminSubmissionController::class, 'show'])->name('submissions.show');
+        Route::post('/submissions/{submission}/regrade', [AdminSubmissionController::class, 'regrade'])->name('submissions.regrade');
+        Route::post('/submissions/{submission}/override', [AdminSubmissionController::class, 'override'])->name('submissions.override');
+
+        Route::get('/leaderboard', [AdminLeaderboardController::class, 'index'])->name('leaderboard.index');
+
+        Route::get('/event-settings', [AdminEventSettingsController::class, 'edit'])->name('event-settings.edit');
+        Route::put('/event-settings', [AdminEventSettingsController::class, 'update'])->name('event-settings.update');
+    });
+});

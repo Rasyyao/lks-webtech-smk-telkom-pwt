@@ -1,0 +1,10 @@
+{
+  "slug": "sample-01",
+  "title": "Sample Product Catalog",
+  "weights": { "backend": 50, "frontend": 50 },
+  "test_account": { "email": "admin@mail.com", "password": "password" },
+  "pages": [
+    { "path": "/login", "auth": false },
+    { "path": "/products", "auth": true }
+  ]
+}

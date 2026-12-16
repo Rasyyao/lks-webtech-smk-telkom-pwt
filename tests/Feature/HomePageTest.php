@@ -179,18 +179,38 @@ class HomePageTest extends TestCase
             'original_name' => 'draft-soal.pdf',
         ]);
 
+        $archivedModule = Module::factory()->create([
+            'title' => 'Archived Module',
+            'status' => ModuleStatus::Archived,
+            'opens_at' => Carbon::create(2026, 12, 19, 8, 0, 0, 'Asia/Jakarta')->utc(),
+            'closes_at' => Carbon::create(2026, 12, 20, 17, 0, 0, 'Asia/Jakarta')->utc(),
+        ]);
+
+        $archivedPath = "modules/{$archivedModule->id}/archived-soal.pdf";
+        Storage::disk('local')->put($archivedPath, 'archived-soal');
+        $archivedSoal = ModuleFile::factory()->create([
+            'module_id' => $archivedModule->id,
+            'type' => ModuleFileType::Soal,
+            'path' => $archivedPath,
+            'original_name' => 'archived-soal.pdf',
+        ]);
+
         $this->get('/')
             ->assertOk()
             ->assertSee('No module is open right now.')
             ->assertSee('20 December 2026, 08:00 WIB')
             ->assertDontSee('Top Secret Tomorrow Module')
             ->assertDontSee('Should not be visible before opening.')
-            ->assertDontSee('Draft Module');
+            ->assertDontSee('Draft Module')
+            ->assertDontSee('Archived Module');
 
         $this->get(route('modules.files.download', ['module' => $futureModule, 'file' => $futureSoal]))
             ->assertNotFound();
 
         $this->get(route('modules.files.download', ['module' => $draftModule, 'file' => $draftSoal]))
+            ->assertNotFound();
+
+        $this->get(route('modules.files.download', ['module' => $archivedModule, 'file' => $archivedSoal]))
             ->assertNotFound();
     }
 

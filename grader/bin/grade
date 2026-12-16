@@ -1,0 +1,68 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+import { gradeSubmission } from '../src/index.js';
+
+function parseArgs(argv) {
+  // Normal mode: single numeric submission ID
+  if (argv.length === 1 && /^\d+$/.test(argv[0])) {
+    return { mode: 'normal', submissionId: Number(argv[0]) };
+  }
+
+  const opts = { mode: 'manual', backend: null, frontend: null, module: null, out: null };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--backend') opts.backend = argv[++i];
+    else if (arg === '--frontend') opts.frontend = argv[++i];
+    else if (arg === '--module') opts.module = argv[++i];
+    else if (arg === '--out') opts.out = argv[++i];
+  }
+
+  return opts;
+}
+
+const args = parseArgs(process.argv.slice(2));
+const dbConfig = {
+  connection: process.env.GRADER_DB_CONNECTION || 'mysql',
+  host: process.env.GRADER_DB_HOST || '127.0.0.1',
+  port: process.env.GRADER_DB_PORT || '3306',
+  database: process.env.GRADER_DB_DATABASE || 'grading_db',
+  username: process.env.GRADER_DB_USERNAME || 'grader',
+  password: process.env.GRADER_DB_PASSWORD || '',
+  appKey: process.env.GRADER_APP_KEY || 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+};
+
+if (args.mode === 'normal') {
+  const baseDir = process.env.GRADER_DATA_DIR || '/srv/grader';
+  const inboxDir = path.join(baseDir, 'inbox', String(args.submissionId));
+  const metaPath = path.join(inboxDir, 'meta.json');
+  const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+
+  const backendZip = meta.backend_zip ? path.join(inboxDir, meta.backend_zip) : null;
+  const moduleDir = path.join(baseDir, 'modules', meta.module_dir);
+  const resultsDir = path.join(baseDir, 'results', String(args.submissionId));
+  const workDir = path.join(baseDir, 'runs', String(args.submissionId));
+
+  await gradeSubmission({
+    submissionId: args.submissionId,
+    backendZip,
+    moduleDir,
+    resultsDir,
+    workDir,
+    dbConfig,
+  });
+} else {
+  if (!args.module) {
+    console.error('Usage: grade <submission_id> OR grade --backend <zip> --module <dir> [--out <dir>]');
+    process.exit(1);
+  }
+
+  const resultsDir = args.out || path.resolve(process.cwd(), 'grader-result');
+  await gradeSubmission({
+    submissionId: 0,
+    backendZip: args.backend ? path.resolve(args.backend) : null,
+    moduleDir: path.resolve(args.module),
+    resultsDir: path.resolve(resultsDir),
+    dbConfig,
+  });
+}

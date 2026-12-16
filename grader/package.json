@@ -1,0 +1,12 @@
+{
+  "name": "lks-grader",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "grade": "./bin/grade"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

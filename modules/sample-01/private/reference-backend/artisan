@@ -1,0 +1,4 @@
+#!/usr/bin/env php
+<?php
+
+echo "Sample Reference Backend Artisan\n";

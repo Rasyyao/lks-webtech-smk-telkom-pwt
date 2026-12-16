@@ -2,35 +2,15 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Resources\Students\Pages\CreateStudent;
-use App\Filament\Resources\Students\Pages\EditStudent;
-use App\Filament\Resources\Students\Pages\ListStudents;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\Students\AccessCodeService;
-use Filament\Auth\Pages\Login;
-use Filament\Notifications\Collection;
-use Filament\Notifications\Livewire\Notifications;
-use Filament\Notifications\Notification;
-use Filament\Notifications\NotificationMailbox;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Livewire\Livewire;
 use Tests\TestCase;
 
 class AdminStudentsTest extends TestCase
 {
     use RefreshDatabase;
-
-    private function pullFilamentNotifications(): Collection
-    {
-        app(NotificationMailbox::class)->flush();
-
-        $component = new Notifications;
-        $component->mount();
-        $component->pullNotifications();
-
-        return $component->notifications;
-    }
 
     public function test_guests_cannot_access_admin_pages(): void
     {
@@ -49,18 +29,15 @@ class AdminStudentsTest extends TestCase
             'password' => 'secret-password',
         ]);
 
-        Livewire::test(Login::class)
-            ->fillForm([
-                'email' => 'coach@lks.local',
-                'password' => 'secret-password',
-            ])
-            ->call('authenticate')
-            ->assertRedirect('/admin');
+        $this->post('/admin/login', [
+            'email' => 'coach@lks.local',
+            'password' => 'secret-password',
+        ])->assertRedirect('/admin');
 
         $this->assertAuthenticatedAs($admin);
 
-        $this->get('/admin')->assertOk();
-        $this->get('/admin/students')->assertOk();
+        $this->get('/admin')->assertOk()->assertSee('Coach Dashboard');
+        $this->get('/admin/students')->assertOk()->assertSee('Students');
     }
 
     public function test_admin_can_create_student_and_only_hash_is_stored(): void
@@ -68,36 +45,37 @@ class AdminStudentsTest extends TestCase
         $admin = User::factory()->create();
         $this->actingAs($admin);
 
-        Livewire::test(CreateStudent::class)
-            ->fillForm([
-                'name' => 'Budi Santoso',
-                'is_active' => true,
-            ])
-            ->call('create')
-            ->assertHasNoFormErrors();
+        $response = $this->post('/admin/students', [
+            'name' => 'Budi Santoso',
+            'is_active' => '1',
+        ]);
+
+        $response->assertRedirect('/admin/students');
 
         $student = Student::query()->where('name', 'Budi Santoso')->first();
         $this->assertNotNull($student);
         $this->assertSame(1, $student->code_version);
         $this->assertTrue($student->is_active);
 
-        $notification = $this->pullFilamentNotifications()->first();
-        $this->assertInstanceOf(Notification::class, $notification);
-        $this->assertSame('Student created', $notification->getTitle());
-
-        $body = (string) $notification->getBody();
-        $this->assertMatchesRegularExpression('/:\s([A-Z2-9]{8})\s/', $body);
-        preg_match('/:\s([A-Z2-9]{8})\s/', $body, $matches);
-        $plainCode = $matches[1];
+        $generated = session('generated_code');
+        $this->assertIsArray($generated);
+        $plainCode = (string) ($generated['code'] ?? '');
+        $this->assertMatchesRegularExpression('/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/', $plainCode);
 
         $this->assertNotSame($plainCode, $student->access_code_hash);
         $this->assertSame(Student::hashAccessCode($plainCode), $student->access_code_hash);
 
+        // One-time display on the immediate redirect, never shown on subsequent reloads
         $this->get('/admin/students')
             ->assertOk()
             ->assertSee('Budi Santoso')
-            ->assertDontSee($student->access_code_hash)
-            ->assertDontSee($plainCode);
+            ->assertSee($plainCode)
+            ->assertDontSee($student->access_code_hash);
+
+        $this->get('/admin/students')
+            ->assertOk()
+            ->assertDontSee($plainCode)
+            ->assertDontSee($student->access_code_hash);
     }
 
     public function test_admin_can_edit_and_deactivate_student(): void
@@ -110,20 +88,17 @@ class AdminStudentsTest extends TestCase
             'is_active' => true,
         ]);
 
-        Livewire::test(EditStudent::class, ['record' => $student->getRouteKey()])
-            ->fillForm([
-                'name' => 'Ani Wijaya Updated',
-                'is_active' => false,
-            ])
-            ->call('save')
-            ->assertHasNoFormErrors();
+        $this->put("/admin/students/{$student->id}", [
+            'name' => 'Ani Wijaya Updated',
+            'is_active' => '0',
+        ])->assertRedirect('/admin/students');
 
         $student->refresh();
         $this->assertSame('Ani Wijaya Updated', $student->name);
         $this->assertFalse($student->is_active);
 
-        Livewire::test(ListStudents::class)
-            ->callTableAction('toggleActive', $student);
+        $this->post("/admin/students/{$student->id}/toggle-active")
+            ->assertRedirect();
 
         $this->assertTrue($student->fresh()->is_active);
     }
@@ -140,32 +115,16 @@ class AdminStudentsTest extends TestCase
             'code_version' => 1,
         ]);
 
-        Livewire::test(EditStudent::class, ['record' => $student->getRouteKey()])
-            ->callAction('replaceAccessCode');
+        $this->post("/admin/students/{$student->id}/replace-code")
+            ->assertRedirect();
 
         $student->refresh();
         $this->assertSame(2, $student->code_version);
         $this->assertNotSame($originalHash, $student->access_code_hash);
 
-        $notification = $this->pullFilamentNotifications()->last();
-        $this->assertInstanceOf(Notification::class, $notification);
-        $this->assertSame('Access code replaced', $notification->getTitle());
-
-        $body = (string) $notification->getBody();
-        $this->assertMatchesRegularExpression('/:\s([A-Z2-9]{8})\s/', $body);
-        preg_match('/:\s([A-Z2-9]{8})\s/', $body, $matches);
-        $newCode = $matches[1];
-
+        $newCode = (string) (session('generated_code.code') ?? '');
+        $this->assertMatchesRegularExpression('/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}$/', $newCode);
         $this->assertSame(Student::hashAccessCode($newCode), $student->access_code_hash);
-
-        $secondHash = $student->access_code_hash;
-
-        Livewire::test(ListStudents::class)
-            ->callTableAction('replaceAccessCode', $student);
-
-        $student->refresh();
-        $this->assertSame(3, $student->code_version);
-        $this->assertNotSame($secondHash, $student->access_code_hash);
     }
 
     public function test_access_code_service_generates_8_char_unambiguous_codes(): void
