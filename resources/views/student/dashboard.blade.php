@@ -99,5 +99,40 @@
                 </tbody>
             </table>
         </section>
+
+        @if (! empty($progress['modules']) || ! empty($progress['most_failed_items']))
+            <div class="grid gap-6 sm:grid-cols-2">
+                <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+                    <h2 class="text-base font-semibold text-school-dark">Best Score per Module</h2>
+                    <ul class="mt-3 divide-y divide-slate-200 text-sm">
+                        @foreach ($progress['modules'] as $row)
+                            <li class="flex items-center justify-between py-2">
+                                <span class="font-medium text-school-dark">{{ $row['module']->title }}</span>
+                                <span class="font-semibold tabular-nums text-school-dark">{{ number_format($row['best_score'], 2) }}</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </section>
+
+                <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+                    <h2 class="text-base font-semibold text-school-dark">Items You Fail Most Often</h2>
+                    @if (empty($progress['most_failed_items']))
+                        <p class="mt-2 text-sm text-school-muted">No frequent mistakes recorded yet.</p>
+                    @else
+                        <ul class="mt-3 divide-y divide-slate-200 text-sm">
+                            @foreach ($progress['most_failed_items'] as $item)
+                                <li class="flex items-center justify-between py-2">
+                                    <span>
+                                        <span class="font-mono text-xs font-semibold text-school-primary">[{{ $item['code'] }}]</span>
+                                        <span class="text-school-dark">{{ $item['name'] }}</span>
+                                    </span>
+                                    <span class="text-xs font-medium text-school-muted">{{ $item['fail_count'] }}x</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </section>
+            </div>
+        @endif
     </div>
 @endcomponent

@@ -15,6 +15,7 @@ use App\Models\TestItem;
 use App\Services\Grading\ScoreCalculator;
 use App\Services\Modules\CollectionParser;
 use App\Services\Modules\ModuleScheduleService;
+use App\Services\Modules\SpecParser;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -29,6 +30,7 @@ class AdminModuleController extends Controller
     public function __construct(
         private readonly ModuleScheduleService $scheduleService,
         private readonly CollectionParser $collectionParser,
+        private readonly SpecParser $specParser,
         private readonly ScoreCalculator $scoreCalculator,
     ) {}
 
@@ -219,6 +221,74 @@ class AdminModuleController extends Controller
         return back()->with('status', 'Imported '.count($parsed).' backend test items.');
     }
 
+    public function importSpec(Request $request, Module $module): RedirectResponse
+    {
+        $this->authorize('update', $module);
+
+        $request->validate([
+            'spec' => ['required', 'file', 'max:10240'],
+        ]);
+
+        $uploaded = $request->file('spec');
+        $source = (string) file_get_contents($uploaded->getRealPath());
+        $parsed = $this->specParser->parse($source);
+
+        $path = $uploaded->store("modules/{$module->id}", 'local');
+
+        $module->files()->where('type', ModuleFileType::PlaywrightSpec)->get()->each(function (ModuleFile $old): void {
+            Storage::disk('local')->delete($old->path);
+            $old->delete();
+        });
+
+        $module->files()->create([
+            'type' => ModuleFileType::PlaywrightSpec,
+            'path' => $path,
+            'original_name' => $uploaded->getClientOriginalName(),
+        ]);
+
+        $importedCodes = [];
+
+        foreach ($parsed as $item) {
+            $importedCodes[] = $item['code'];
+
+            $existing = TestItem::query()
+                ->where('module_id', $module->id)
+                ->where('code', $item['code'])
+                ->first();
+
+            $defaultWeight = $item['part'] === TestItemPart::Connection ? 0.00 : 10.00;
+
+            if ($existing !== null) {
+                $existing->update([
+                    'name' => $item['name'],
+                    'part' => $item['part'],
+                    'weight' => $item['part'] === TestItemPart::Connection ? 0.00 : $existing->weight,
+                    'sort_order' => 100 + $item['sort_order'],
+                ]);
+            } else {
+                TestItem::query()->create([
+                    'module_id' => $module->id,
+                    'part' => $item['part'],
+                    'code' => $item['code'],
+                    'name' => $item['name'],
+                    'weight' => $defaultWeight,
+                    'expected_checks' => $item['part'] === TestItemPart::Frontend ? 1 : null,
+                    'sort_order' => 100 + $item['sort_order'],
+                ]);
+            }
+        }
+
+        TestItem::query()
+            ->where('module_id', $module->id)
+            ->whereIn('part', [TestItemPart::Frontend, TestItemPart::Connection])
+            ->whereNotIn('code', $importedCodes)
+            ->delete();
+
+        $this->scheduleService->bumpVersionIfNeeded($module, ModuleFileType::PlaywrightSpec);
+
+        return back()->with('status', 'Imported '.count($parsed).' Playwright test items.');
+    }
+
     public function updateTestItems(Request $request, Module $module): RedirectResponse
     {
         $this->authorize('update', $module);
@@ -267,6 +337,7 @@ class AdminModuleController extends Controller
         $this->authorize('update', $module);
 
         $refBackend = $module->files()->where('type', ModuleFileType::ReferenceBackend)->latest('id')->first();
+        $refFrontend = $module->files()->where('type', ModuleFileType::ReferenceFrontend)->latest('id')->first();
         $collection = $module->files()->where('type', ModuleFileType::Collection)->latest('id')->first();
         $dump = $module->files()->where('type', ModuleFileType::Dump)->latest('id')->first();
 
@@ -283,7 +354,7 @@ class AdminModuleController extends Controller
             'is_module_check' => true,
             'is_late' => false,
             'backend_path' => $refBackend->path,
-            'frontend_path' => null,
+            'frontend_path' => $refFrontend?->path,
             'status' => SubmissionStatus::Queued,
         ]);
 

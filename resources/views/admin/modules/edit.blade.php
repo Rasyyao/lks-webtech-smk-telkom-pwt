@@ -176,6 +176,17 @@
             </button>
         </form>
 
+        <form method="POST" action="{{ route('admin.modules.import-spec', $module) }}" enctype="multipart/form-data" class="flex flex-wrap items-end gap-3 border-t border-slate-200 pt-4">
+            @csrf
+            <div class="flex-1">
+                <label for="spec" class="block text-xs font-medium text-school-dark">Import Playwright Spec (.spec.ts / .spec.js)</label>
+                <input id="spec" name="spec" type="file" accept=".ts,.js" required class="mt-1 block w-full text-sm text-school-dark">
+            </div>
+            <button type="submit" class="rounded-lg bg-school-dark px-4 py-2 text-sm font-medium text-white hover:bg-school-primary">
+                Import spec
+            </button>
+        </form>
+
         @if ($module->testItems->isNotEmpty())
             <form method="POST" action="{{ route('admin.modules.test-items.update', $module) }}" class="space-y-4">
                 @csrf

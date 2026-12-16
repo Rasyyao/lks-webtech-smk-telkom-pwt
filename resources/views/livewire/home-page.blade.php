@@ -10,6 +10,13 @@
 @endphp
 
 <div class="space-y-6">
+    @if (filled($announcement))
+        <section class="rounded-xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-950 shadow-xs">
+            <p class="text-xs font-semibold uppercase tracking-widest text-amber-800">Announcement</p>
+            <p class="mt-2 whitespace-pre-line leading-relaxed">{{ $announcement }}</p>
+        </section>
+    @endif
+
     {{-- Main Event Countdown --}}
     <section class="rounded-xl border border-slate-200 bg-white p-6 text-center shadow-xs sm:p-8">
         <p class="text-xs font-semibold uppercase tracking-widest text-school-primary">

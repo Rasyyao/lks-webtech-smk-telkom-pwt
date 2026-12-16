@@ -23,7 +23,7 @@ class AdminLeaderboardController extends Controller
             : null;
 
         return view('admin.leaderboard.index', [
-            'rankings' => $this->leaderboardService->backendRankings($selectedModule),
+            'rankings' => $this->leaderboardService->combinedRankings($selectedModule),
             'modules' => Module::query()->where('status', ModuleStatus::Published)->orderBy('title')->get(),
             'selectedModule' => $selectedModule,
             'displayTimezone' => (string) config('app.display_timezone', 'Asia/Jakarta'),

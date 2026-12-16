@@ -5,6 +5,8 @@ use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminEventSettingsController;
 use App\Http\Controllers\Admin\AdminLeaderboardController;
 use App\Http\Controllers\Admin\AdminModuleController;
+use App\Http\Controllers\Admin\AdminProgressController;
+use App\Http\Controllers\Admin\AdminReportController;
 use App\Http\Controllers\Admin\AdminStudentController;
 use App\Http\Controllers\Admin\AdminSubmissionController;
 use App\Http\Controllers\PublicModuleFileController;
@@ -33,6 +35,8 @@ Route::get('/dashboard', [StudentDashboardController::class, 'index'])
 
 Route::get('/submissions/{submission}', [StudentDashboardController::class, 'showSubmission'])
     ->name('student.submissions.show');
+Route::get('/submissions/{submission}/files/{screenshot}', [StudentDashboardController::class, 'showScreenshot'])
+    ->name('student.submissions.screenshot');
 
 Route::prefix('admin')->name('admin.')->group(function (): void {
     Route::get('/login', [AdminAuthController::class, 'showLogin'])->name('login');
@@ -59,16 +63,23 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::post('/modules/{module}/archive', [AdminModuleController::class, 'archive'])->name('modules.archive');
         Route::post('/modules/{module}/check', [AdminModuleController::class, 'check'])->name('modules.check');
         Route::post('/modules/{module}/import-collection', [AdminModuleController::class, 'importCollection'])->name('modules.import-collection');
+        Route::post('/modules/{module}/import-spec', [AdminModuleController::class, 'importSpec'])->name('modules.import-spec');
         Route::put('/modules/{module}/test-items', [AdminModuleController::class, 'updateTestItems'])->name('modules.test-items.update');
         Route::post('/modules/{module}/files', [AdminModuleController::class, 'storeFile'])->name('modules.files.store');
         Route::delete('/modules/{module}/files/{file}', [AdminModuleController::class, 'destroyFile'])->name('modules.files.destroy');
 
         Route::get('/submissions', [AdminSubmissionController::class, 'index'])->name('submissions.index');
+        Route::post('/submissions/regrade-frontends', [AdminSubmissionController::class, 'regradeStoredFrontends'])->name('submissions.regrade-frontends');
         Route::get('/submissions/{submission}', [AdminSubmissionController::class, 'show'])->name('submissions.show');
         Route::post('/submissions/{submission}/regrade', [AdminSubmissionController::class, 'regrade'])->name('submissions.regrade');
         Route::post('/submissions/{submission}/override', [AdminSubmissionController::class, 'override'])->name('submissions.override');
+        Route::post('/submissions/{submission}/design-rating', [AdminSubmissionController::class, 'rateDesign'])->name('submissions.design-rating');
 
         Route::get('/leaderboard', [AdminLeaderboardController::class, 'index'])->name('leaderboard.index');
+        Route::get('/progress', [AdminProgressController::class, 'index'])->name('progress.index');
+        Route::get('/reports', [AdminReportController::class, 'index'])->name('reports.index');
+        Route::get('/reports/csv', [AdminReportController::class, 'csv'])->name('reports.csv');
+        Route::get('/reports/pdf', [AdminReportController::class, 'pdf'])->name('reports.pdf');
 
         Route::get('/event-settings', [AdminEventSettingsController::class, 'edit'])->name('event-settings.edit');
         Route::put('/event-settings', [AdminEventSettingsController::class, 'update'])->name('event-settings.update');

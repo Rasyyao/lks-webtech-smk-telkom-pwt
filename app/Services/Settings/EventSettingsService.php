@@ -13,9 +13,12 @@ class EventSettingsService
         string $eventName,
         CarbonInterface $eventAtUtc,
         ?CarbonInterface $finalDeadlineAtUtc,
+        ?string $announcement = null,
+        ?CarbonInterface $announcementAtUtc = null,
     ): Setting {
         $eventAt = $eventAtUtc->copy()->utc();
         $finalDeadlineAt = $finalDeadlineAtUtc?->copy()->utc();
+        $announcementAt = $announcementAtUtc?->copy()->utc();
 
         if ($finalDeadlineAt !== null && $finalDeadlineAt->gt($eventAt)) {
             throw ValidationException::withMessages([
@@ -41,6 +44,8 @@ class EventSettingsService
             'event_name' => $eventName,
             'event_at' => $eventAt,
             'final_deadline_at' => $finalDeadlineAt,
+            'announcement' => filled($announcement) ? trim((string) $announcement) : null,
+            'announcement_at' => filled($announcement) ? $announcementAt : null,
         ])->save();
 
         return $setting->refresh();

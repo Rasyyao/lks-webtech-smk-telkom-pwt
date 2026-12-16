@@ -2,6 +2,7 @@
 
 namespace App\Services\Grading;
 
+use App\Enums\ConnectionStatus;
 use App\Enums\ScreenshotViewport;
 use App\Enums\StageStatus;
 use App\Enums\SubmissionStatus;
@@ -49,6 +50,8 @@ class ResultImporter
             $submission->screenshots()->delete();
 
             $backendBuildFailed = false;
+            $frontendBuildFailed = false;
+            $connectionStageStatus = null;
 
             foreach ($resultData['stages'] as $stageRow) {
                 if (! is_array($stageRow) || ! isset($stageRow['name'], $stageRow['status'])) {
@@ -59,6 +62,12 @@ class ResultImporter
 
                 if ($stageRow['name'] === 'backend_build' && $stageStatus === StageStatus::Failed) {
                     $backendBuildFailed = true;
+                }
+                if ($stageRow['name'] === 'frontend_build' && $stageStatus === StageStatus::Failed) {
+                    $frontendBuildFailed = true;
+                }
+                if ($stageRow['name'] === 'connection_test') {
+                    $connectionStageStatus = ConnectionStatus::tryFrom($stageStatus->value);
                 }
 
                 StageResult::query()->create([
@@ -106,8 +115,9 @@ class ResultImporter
                     ];
                 }
 
-                if ($submission->is_module_check && $status === SubmissionStatus::Graded && $testItem->part === TestItemPart::Backend) {
-                    $testItem->forceFill(['expected_checks' => count($checks)])->save();
+                if ($submission->is_module_check && $status === SubmissionStatus::Graded) {
+                    $expected = $testItem->part === TestItemPart::Frontend ? 1 : count($checks);
+                    $testItem->forceFill(['expected_checks' => $expected])->save();
                 }
 
                 $createdItemResults->push(ItemResult::query()->create([
@@ -136,18 +146,39 @@ class ResultImporter
                 ]);
             }
 
+            $connectionStatus = isset($resultData['connection_status'])
+                ? ConnectionStatus::tryFrom((string) $resultData['connection_status'])
+                : $connectionStageStatus;
+
             // Never save a score for a system error or rejection
             $backendScore = null;
+            $frontendAutoScore = null;
 
-            if ($status === SubmissionStatus::Graded && $submission->backend_path !== null) {
-                if ($backendBuildFailed) {
-                    $backendScore = 0.00;
-                } else {
-                    $backendItems = $module->testItems()->where('part', TestItemPart::Backend)->get();
-                    $backendScore = round(
-                        $this->scoreCalculator->calculatePartScore($backendItems, $createdItemResults),
-                        2,
-                    );
+            if ($status === SubmissionStatus::Graded) {
+                if ($submission->backend_path !== null) {
+                    if ($backendBuildFailed) {
+                        $backendScore = 0.00;
+                    } else {
+                        $backendItems = $module->testItems()->where('part', TestItemPart::Backend)->get();
+                        $backendScore = round(
+                            $this->scoreCalculator->calculatePartScore($backendItems, $createdItemResults),
+                            2,
+                        );
+                    }
+                }
+
+                if ($submission->frontend_path !== null) {
+                    if ($frontendBuildFailed) {
+                        $frontendAutoScore = 0.00;
+                    } else {
+                        $frontendItems = $module->testItems()->where('part', TestItemPart::Frontend)->get();
+                        if ($frontendItems->isNotEmpty()) {
+                            $frontendAutoScore = round(
+                                $this->scoreCalculator->calculatePartScore($frontendItems, $createdItemResults),
+                                2,
+                            );
+                        }
+                    }
                 }
             }
 
@@ -156,17 +187,24 @@ class ResultImporter
                 'current_stage' => 'finish',
                 'status_message' => isset($resultData['status_message']) ? (string) $resultData['status_message'] : null,
                 'backend_score' => $status === SubmissionStatus::Graded ? $backendScore : null,
+                'frontend_auto_score' => $status === SubmissionStatus::Graded ? $frontendAutoScore : null,
+                'connection_status' => $status === SubmissionStatus::Graded ? $connectionStatus : null,
                 'finished_at' => now(),
             ])->save();
 
-            // Module check unlocks publishing only when backend scores 100
-            if (
-                $submission->is_module_check
-                && $status === SubmissionStatus::Graded
-                && $backendScore !== null
-                && $backendScore >= 100.0
-            ) {
-                $module->forceFill(['checked_version' => $module->version])->save();
+            // Module check unlocks publishing: backend 100, and if frontend present, frontend 100 + connection passed
+            if ($submission->is_module_check && $status === SubmissionStatus::Graded) {
+                $backendOk = $backendScore !== null && $backendScore >= 100.0;
+                $hasFrontend = $submission->frontend_path !== null;
+                $frontendOk = ! $hasFrontend || (
+                    $frontendAutoScore !== null
+                    && $frontendAutoScore >= 100.0
+                    && $connectionStatus === ConnectionStatus::Passed
+                );
+
+                if ($backendOk && $frontendOk) {
+                    $module->forceFill(['checked_version' => $module->version])->save();
+                }
             }
 
             return $submission->refresh();

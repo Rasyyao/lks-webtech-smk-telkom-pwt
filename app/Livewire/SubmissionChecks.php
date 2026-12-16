@@ -17,11 +17,12 @@ class SubmissionChecks extends Component
 
     public function render(ScoreCalculator $calculator): View
     {
-        $submission = $this->submission->fresh(['module', 'stageResults', 'itemResults.testItem']);
+        $submission = $this->submission->fresh(['module', 'stageResults', 'itemResults.testItem', 'screenshots']);
         $isPolling = in_array($submission->status, [SubmissionStatus::Queued, SubmissionStatus::Running], true);
 
         $backendScore = $calculator->effectiveBackendScore($submission);
         $frontendScore = $calculator->effectiveFrontendScore($submission);
+        $frontendProvisional = $calculator->isFrontendProvisional($submission);
         $moduleScore = $calculator->calculateModuleScore($submission);
 
         $stageOrder = ['prepare', 'backend_build', 'database', 'endpoint_test', 'frontend_build', 'page_test', 'connection_test', 'finish'];
@@ -46,9 +47,11 @@ class SubmissionChecks extends Component
             'isPolling' => $isPolling,
             'backendScore' => $backendScore,
             'frontendScore' => $frontendScore,
+            'frontendProvisional' => $frontendProvisional,
             'moduleScore' => $moduleScore,
             'stages' => $stages,
             'items' => $items,
+            'screenshots' => $submission->screenshots,
             'buildLog' => $buildLog,
             'displayTimezone' => (string) config('app.display_timezone', 'Asia/Jakarta'),
         ]);

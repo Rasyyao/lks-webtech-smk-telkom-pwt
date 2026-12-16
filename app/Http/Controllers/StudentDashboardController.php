@@ -2,17 +2,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Screenshot;
 use App\Models\Student;
 use App\Models\Submission;
+use App\Services\Reports\StudentProgressService;
 use App\Services\Students\StudentSessionService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class StudentDashboardController extends Controller
 {
     public function __construct(
         private readonly StudentSessionService $studentSession,
+        private readonly StudentProgressService $progressService,
     ) {}
 
     public function index(Request $request): View
@@ -30,6 +35,7 @@ class StudentDashboardController extends Controller
         return view('student.dashboard', [
             'student' => $student,
             'submissions' => $submissions,
+            'progress' => $this->progressService->forStudent($student),
             'displayTimezone' => (string) config('app.display_timezone', 'Asia/Jakarta'),
         ]);
     }
@@ -48,5 +54,14 @@ class StudentDashboardController extends Controller
             'submission' => $submission->load('module'),
             'student' => $this->studentSession->current($request),
         ]);
+    }
+
+    public function showScreenshot(Request $request, Submission $submission, Screenshot $screenshot): StreamedResponse
+    {
+        abort_if($screenshot->submission_id !== $submission->id, 404);
+        abort_unless($this->studentSession->canViewSubmission($request, $submission), 403);
+        abort_if(! Storage::disk('local')->exists($screenshot->path), 404);
+
+        return Storage::disk('local')->response($screenshot->path);
     }
 }

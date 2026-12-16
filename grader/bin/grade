@@ -39,6 +39,7 @@ if (args.mode === 'normal') {
   const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
 
   const backendZip = meta.backend_zip ? path.join(inboxDir, meta.backend_zip) : null;
+  const frontendZip = meta.frontend_zip ? path.join(inboxDir, meta.frontend_zip) : null;
   const moduleDir = path.join(baseDir, 'modules', meta.module_dir);
   const resultsDir = path.join(baseDir, 'results', String(args.submissionId));
   const workDir = path.join(baseDir, 'runs', String(args.submissionId));
@@ -46,6 +47,7 @@ if (args.mode === 'normal') {
   await gradeSubmission({
     submissionId: args.submissionId,
     backendZip,
+    frontendZip,
     moduleDir,
     resultsDir,
     workDir,
@@ -61,6 +63,7 @@ if (args.mode === 'normal') {
   await gradeSubmission({
     submissionId: 0,
     backendZip: args.backend ? path.resolve(args.backend) : null,
+    frontendZip: args.frontend ? path.resolve(args.frontend) : null,
     moduleDir: path.resolve(args.module),
     resultsDir: path.resolve(resultsDir),
     dbConfig,

@@ -64,10 +64,18 @@
                     <p class="mt-1 text-2xl font-bold tabular-nums text-school-dark">
                         {{ number_format($frontendScore, 2) }}
                     </p>
+                    @if ($frontendProvisional)
+                        <p class="mt-1 text-xs font-medium text-amber-800">Provisional (design not rated yet)</p>
+                    @endif
                 @elseif ($submission->frontend_path !== null)
                     <p class="mt-2 text-sm font-medium text-school-muted">Frontend: waiting for coach</p>
                 @else
                     <p class="mt-1 text-2xl font-bold text-school-muted">&mdash;</p>
+                @endif
+                @if ($submission->connection_status !== null)
+                    <p class="mt-1 text-xs text-school-muted">
+                        Connection: <span class="font-semibold text-school-dark">{{ $submission->connection_status->value }}</span>
+                    </p>
                 @endif
             </div>
         </div>
@@ -160,6 +168,27 @@
                             </p>
                         @endif
                     </details>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
+    {{-- Screenshots --}}
+    @if ($screenshots->isNotEmpty())
+        <section class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+            <h2 class="text-base font-semibold text-school-dark">Screenshots</h2>
+            <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                @foreach ($screenshots as $screenshot)
+                    <figure class="overflow-hidden rounded-lg border border-slate-200 bg-school-surface">
+                        <img
+                            src="{{ route('student.submissions.screenshot', ['submission' => $submission, 'screenshot' => $screenshot]) }}"
+                            alt="{{ $screenshot->page }} ({{ $screenshot->viewport->value }})"
+                            class="w-full object-cover"
+                        >
+                        <figcaption class="px-3 py-2 text-xs text-school-muted">
+                            {{ $screenshot->page }} · {{ ucfirst($screenshot->viewport->value) }}
+                        </figcaption>
+                    </figure>
                 @endforeach
             </div>
         </section>

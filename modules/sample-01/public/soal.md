@@ -17,3 +17,10 @@ Build a REST API using the provided `dump.sql` database.
 - `composer.json`, `composer.lock`, and `artisan` must be at the root of the backend ZIP.
 - Do not include `vendor/` or `.env`.
 - Read database settings from `.env` (`DB_HOST`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`).
+
+## Frontend Routes & `data-testid` Table
+
+| Page | Route | Required `data-testid` |
+|---|---|---|
+| Login | `/login` | `login-email`, `login-password`, `login-submit`, `login-error` |
+| Product list | `/products` | `product-card`, `search-input`, `logout-button` |

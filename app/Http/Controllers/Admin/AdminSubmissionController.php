@@ -82,6 +82,29 @@ class AdminSubmissionController extends Controller
             ->with('status', "Submission #{$submission->id} queued for regrading.");
     }
 
+    public function regradeStoredFrontends(): RedirectResponse
+    {
+        $submissions = Submission::query()
+            ->where('is_module_check', false)
+            ->whereNotNull('frontend_path')
+            ->whereNull('frontend_auto_score')
+            ->get();
+
+        foreach ($submissions as $submission) {
+            $submission->forceFill([
+                'status' => SubmissionStatus::Queued,
+                'current_stage' => null,
+                'status_message' => null,
+                'started_at' => null,
+                'finished_at' => null,
+            ])->save();
+
+            GradeSubmission::dispatch($submission->id);
+        }
+
+        return back()->with('status', 'Queued '.$submissions->count().' stored frontend submission(s) for regrading.');
+    }
+
     public function override(Request $request, Submission $submission): RedirectResponse
     {
         $validated = $request->validate([
@@ -115,5 +138,20 @@ class AdminSubmissionController extends Controller
         return redirect()
             ->route('admin.submissions.show', $submission)
             ->with('status', 'Score override saved.');
+    }
+
+    public function rateDesign(Request $request, Submission $submission): RedirectResponse
+    {
+        $validated = $request->validate([
+            'design_rating' => ['required', 'integer', 'min:1', 'max:5'],
+        ]);
+
+        $submission->forceFill([
+            'design_rating' => (int) $validated['design_rating'],
+        ])->save();
+
+        return redirect()
+            ->route('admin.submissions.show', $submission)
+            ->with('status', 'Design rating saved.');
     }
 }

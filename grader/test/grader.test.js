@@ -110,3 +110,38 @@ test('grader passes all 5 items on reference backend, fails only B4 on broken co
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('frontend build serves reference frontend on port 8200 and cleans up afterwards', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lks-fe-test-'));
+  const feZip = path.join(tmpDir, 'fe.zip');
+  const resultsDir = path.join(tmpDir, 'results');
+  const workDir = path.join(tmpDir, 'work');
+  const sqliteFile = path.join(tmpDir, 'grading.sqlite');
+
+  try {
+    await zipDirectory(path.join(sampleModuleDir, 'private', 'reference-frontend'), feZip);
+
+    const res = await gradeSubmission({
+      submissionId: 103,
+      backendZip: null,
+      frontendZip: feZip,
+      moduleDir: sampleModuleDir,
+      resultsDir,
+      workDir,
+      dbConfig: { connection: 'sqlite', database: sqliteFile },
+      backendPort: 8100,
+      frontendPort: 8200,
+    });
+
+    assert.equal(res.status, 'graded');
+    const feBuildStage = res.stages.find((s) => s.name === 'frontend_build');
+    assert.equal(feBuildStage?.status, 'passed');
+    assert.equal(fs.existsSync(workDir), false, 'Work folder must be deleted');
+
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(await isPortOpen('127.0.0.1', 8100), false, 'Port 8100 must be free');
+    assert.equal(await isPortOpen('127.0.0.1', 8200), false, 'Port 8200 must be free');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

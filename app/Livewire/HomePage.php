@@ -78,10 +78,17 @@ class HomePage extends Component
             }
         }
 
+        $visibleAnnouncement = (
+            filled($setting->announcement)
+            && $setting->announcement_at !== null
+            && $nowUtc->gte($setting->announcement_at->copy()->utc())
+        ) ? $setting->announcement : null;
+
         return view('livewire.home-page', [
             'eventName' => $setting->event_name,
             'eventRemainingSeconds' => $eventRemainingSeconds,
             'finalDeadlineFormatted' => $finalDeadlineFormatted,
+            'announcement' => $visibleAnnouncement,
             'ongoingModule' => $ongoingModule,
             'soalFiles' => $soalFiles,
             'otherPublicFiles' => $otherPublicFiles,

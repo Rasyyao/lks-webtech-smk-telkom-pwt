@@ -1,9 +1,9 @@
 @component('layouts.admin', ['title' => 'Leaderboard'])
     <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-bold text-school-dark">Backend Leaderboard</h1>
+            <h1 class="text-2xl font-bold text-school-dark">Combined Leaderboard</h1>
             <p class="mt-1 text-sm text-school-muted">
-                Admin only. Ranks active students by best on-time backend score (ties broken by earliest submission).
+                Admin only. Combines best on-time backend and frontend scores per published module (ties broken by earliest submission).
             </p>
         </div>
 
@@ -26,7 +26,9 @@
                 <tr>
                     <th class="px-4 py-3">Rank</th>
                     <th class="px-4 py-3">Student</th>
-                    <th class="px-4 py-3">Backend Score</th>
+                    <th class="px-4 py-3">Combined Score</th>
+                    <th class="px-4 py-3">Backend Avg</th>
+                    <th class="px-4 py-3">Frontend Avg</th>
                     <th class="px-4 py-3">Reached At (WIB)</th>
                 </tr>
             </thead>
@@ -36,13 +38,15 @@
                         <td class="px-4 py-3 font-bold tabular-nums text-school-dark">#{{ $row['rank'] }}</td>
                         <td class="px-4 py-3 font-medium text-school-dark">{{ $row['student']->name }}</td>
                         <td class="px-4 py-3 font-semibold tabular-nums text-school-dark">{{ number_format($row['score'], 2) }}</td>
+                        <td class="px-4 py-3 tabular-nums text-school-muted">{{ number_format($row['backend_avg'], 2) }}</td>
+                        <td class="px-4 py-3 tabular-nums text-school-muted">{{ number_format($row['frontend_avg'], 2) }}</td>
                         <td class="px-4 py-3 text-school-muted">
                             {{ $row['reached_at']?->copy()->timezone($displayTimezone)->format('d M Y H:i') ?? '—' }}
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="4" class="px-4 py-6 text-center text-school-muted">No active students yet.</td>
+                        <td colspan="6" class="px-4 py-6 text-center text-school-muted">No active students yet.</td>
                     </tr>
                 @endforelse
             </tbody>

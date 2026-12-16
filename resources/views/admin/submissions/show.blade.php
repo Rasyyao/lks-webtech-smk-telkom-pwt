@@ -20,6 +20,24 @@
     <livewire:submission-checks :submission="$submission" :is-admin="true" />
 
     <section class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+        <h2 class="text-base font-semibold text-school-dark">Design Rating (1–5)</h2>
+        <p class="mt-1 text-xs text-school-muted">
+            Applies the 85/15 formula (85% automated frontend + 15% design rating × 20). Current rating: {{ $submission->design_rating ?? 'Not rated' }}.
+        </p>
+        <form method="POST" action="{{ route('admin.submissions.design-rating', $submission) }}" class="mt-4 flex flex-wrap items-center gap-3">
+            @csrf
+            <select name="design_rating" required class="rounded-lg border border-slate-300 px-3 py-2 text-sm text-school-dark">
+                @for ($r = 1; $r <= 5; $r++)
+                    <option value="{{ $r }}" @selected((int) old('design_rating', $submission->design_rating) === $r)>{{ $r }} ({{ $r * 20 }} pts)</option>
+                @endfor
+            </select>
+            <button type="submit" class="rounded-lg bg-school-dark px-4 py-2 text-sm font-medium text-white hover:bg-school-primary">
+                Save design rating
+            </button>
+        </form>
+    </section>
+
+    <section class="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
         <h2 class="text-base font-semibold text-school-dark">Coach Score Override</h2>
         <p class="mt-1 text-xs text-school-muted">
             Override the backend or frontend score (for example, to score a frontend by hand). A reason is required. Original automated scores remain visible to admins.

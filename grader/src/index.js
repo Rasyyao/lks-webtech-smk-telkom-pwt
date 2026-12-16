@@ -5,6 +5,9 @@ import { prepareBackend } from './stages/prepare.js';
 import { runBackendBuild } from './stages/backendBuild.js';
 import { resetDatabase } from './stages/database.js';
 import { runEndpointTests } from './stages/endpointTest.js';
+import { prepareFrontend, runFrontendBuild } from './stages/frontendBuild.js';
+import { runPageTests } from './stages/pageTest.js';
+import { runConnectionTests } from './stages/connectionTest.js';
 import { sanitizeMessage } from './sanitize.js';
 
 function emitStage(name, status, durationMs = null) {
@@ -18,28 +21,35 @@ function emitStage(name, status, durationMs = null) {
 export async function gradeSubmission({
   submissionId = 0,
   backendZip = null,
+  frontendZip = null,
   moduleDir,
   resultsDir,
   workDir = null,
   dbConfig = {},
   backendPort = 8100,
+  frontendPort = 8200,
 }) {
   const ownedWorkDir = workDir || fs.mkdtempSync(path.join(os.tmpdir(), 'lks-grade-run-'));
   fs.mkdirSync(resultsDir, { recursive: true });
 
   const stages = [];
   let items = [];
+  let screenshots = [];
   let status = 'graded';
   let statusMessage = null;
+  let connectionStatus = 'skipped';
+  let backendDir = null;
+  let backendBuilt = false;
+  let frontendServer = null;
 
   try {
+    // Stages 1-4: Backend
     if (!backendZip) {
       stages.push({ name: 'prepare', status: 'skipped', duration_ms: 0 });
       stages.push({ name: 'backend_build', status: 'skipped', duration_ms: 0 });
       stages.push({ name: 'database', status: 'skipped', duration_ms: 0 });
       stages.push({ name: 'endpoint_test', status: 'skipped', duration_ms: 0 });
     } else {
-      // Stage 1: prepare
       const t1 = Date.now();
       emitStage('prepare', 'running');
       const prep = await prepareBackend({ zipPath: backendZip, workDir: ownedWorkDir });
@@ -51,13 +61,13 @@ export async function gradeSubmission({
         status = 'rejected';
         statusMessage = sanitizeMessage(prep.reason);
       } else {
+        backendDir = prep.backendDir;
         emitStage('prepare', 'passed', d1);
         stages.push({ name: 'prepare', status: 'passed', duration_ms: d1 });
 
-        // Stage 2: backend_build
         emitStage('backend_build', 'running');
         const buildRes = await runBackendBuild({
-          backendDir: prep.backendDir,
+          backendDir,
           resultsDir,
           dbConfig: { ...dbConfig, backendPort },
         });
@@ -70,7 +80,7 @@ export async function gradeSubmission({
         });
 
         if (buildRes.status === 'passed') {
-          // Stage 3: database
+          backendBuilt = true;
           emitStage('database', 'running');
           const dumpPath = path.join(moduleDir, 'public', 'dump.sql');
           const dbRes = await resetDatabase({ dumpPath, dbConfig });
@@ -81,11 +91,10 @@ export async function gradeSubmission({
             status = 'system_error';
             statusMessage = sanitizeMessage(dbRes.message);
           } else {
-            // Stage 4: endpoint_test
             emitStage('endpoint_test', 'running');
             const collectionPath = path.join(moduleDir, 'private', 'collection.json');
             const epRes = await runEndpointTests({
-              backendDir: prep.backendDir,
+              backendDir,
               collectionPath,
               resultsDir,
               port: backendPort,
@@ -97,7 +106,7 @@ export async function gradeSubmission({
               duration_ms: epRes.durationMs,
               log: epRes.log,
             });
-            items = epRes.items;
+            items.push(...epRes.items);
           }
         } else {
           stages.push({ name: 'database', status: 'skipped', duration_ms: 0 });
@@ -105,11 +114,106 @@ export async function gradeSubmission({
         }
       }
     }
+
+    // Stages 5-7: Frontend (runs even if backend build failed!)
+    if (status === 'graded' && frontendZip) {
+      const fePrep = await prepareFrontend({ zipPath: frontendZip, workDir: ownedWorkDir });
+
+      if (!fePrep.ok) {
+        emitStage('frontend_build', 'failed', 0);
+        stages.push({ name: 'frontend_build', status: 'failed', duration_ms: 0 });
+        stages.push({ name: 'page_test', status: 'skipped', duration_ms: 0 });
+        stages.push({ name: 'connection_test', status: 'skipped', duration_ms: 0 });
+      } else {
+        emitStage('frontend_build', 'running');
+        const feBuild = await runFrontendBuild({
+          frontendDir: fePrep.frontendDir,
+          resultsDir,
+          backendPort,
+          frontendPort,
+        });
+        emitStage('frontend_build', feBuild.status, feBuild.durationMs);
+        stages.push({
+          name: 'frontend_build',
+          status: feBuild.status,
+          duration_ms: feBuild.durationMs,
+          log: feBuild.log,
+        });
+
+        if (feBuild.status === 'passed') {
+          frontendServer = feBuild.server;
+
+          // Stage 6: page_test with reference backend
+          emitStage('page_test', 'running');
+          const pageRes = await runPageTests({
+            moduleDir,
+            resultsDir,
+            dbConfig,
+            backendPort,
+            frontendPort,
+          });
+          emitStage('page_test', pageRes.status, pageRes.durationMs);
+          stages.push({
+            name: 'page_test',
+            status: pageRes.status,
+            duration_ms: pageRes.durationMs,
+            log: pageRes.log,
+          });
+
+          if (pageRes.systemError) {
+            status = 'system_error';
+            statusMessage = sanitizeMessage(pageRes.message);
+          } else {
+            items.push(...pageRes.items);
+            screenshots.push(...pageRes.screenshots);
+
+            // Stage 7: connection_test only when both parts built cleanly
+            if (backendBuilt && backendDir) {
+              emitStage('connection_test', 'running');
+              const connRes = await runConnectionTests({
+                backendDir,
+                moduleDir,
+                resultsDir,
+                dbConfig,
+                backendPort,
+                frontendPort,
+              });
+              emitStage('connection_test', connRes.status, connRes.durationMs);
+              stages.push({
+                name: 'connection_test',
+                status: connRes.status,
+                duration_ms: connRes.durationMs,
+                log: connRes.log,
+              });
+              connectionStatus = connRes.connectionStatus;
+              items.push(...connRes.items);
+            } else {
+              stages.push({ name: 'connection_test', status: 'skipped', duration_ms: 0 });
+              connectionStatus = 'skipped';
+            }
+          }
+        } else {
+          stages.push({ name: 'page_test', status: 'skipped', duration_ms: 0 });
+          stages.push({ name: 'connection_test', status: 'skipped', duration_ms: 0 });
+        }
+      }
+    } else if (!frontendZip) {
+      stages.push({ name: 'frontend_build', status: 'skipped', duration_ms: 0 });
+      stages.push({ name: 'page_test', status: 'skipped', duration_ms: 0 });
+      stages.push({ name: 'connection_test', status: 'skipped', duration_ms: 0 });
+    }
   } catch (err) {
     status = 'system_error';
     statusMessage = sanitizeMessage(err.message);
   } finally {
-    // Stage 8: finish — always clean up workDir and write result.json
+    if (frontendServer) {
+      try {
+        await frontendServer.stop();
+      } catch {
+        // Ignore teardown errors
+      }
+    }
+
     const t8 = Date.now();
     try {
       fs.rmSync(ownedWorkDir, { recursive: true, force: true });
@@ -124,9 +228,10 @@ export async function gradeSubmission({
       submission_id: submissionId,
       status,
       status_message: statusMessage,
+      connection_status: connectionStatus,
       stages,
       items,
-      screenshots: [],
+      screenshots,
     };
 
     fs.writeFileSync(path.join(resultsDir, 'result.json'), JSON.stringify(result, null, 2), 'utf8');

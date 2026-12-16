@@ -25,6 +25,7 @@ class AdminEventSettingsController extends Controller
             'setting' => $setting,
             'eventAtInput' => $setting->event_at?->copy()->timezone($displayTimezone)->format('Y-m-d\TH:i'),
             'finalDeadlineInput' => $setting->final_deadline_at?->copy()->timezone($displayTimezone)->format('Y-m-d\TH:i'),
+            'announcementAtInput' => $setting->announcement_at?->copy()->timezone($displayTimezone)->format('Y-m-d\TH:i'),
         ]);
     }
 
@@ -36,12 +37,20 @@ class AdminEventSettingsController extends Controller
             'event_name' => ['required', 'string', 'max:255'],
             'event_at' => ['required', 'date'],
             'final_deadline_at' => ['required', 'date'],
+            'announcement' => ['nullable', 'string', 'max:5000'],
+            'announcement_at' => ['nullable', 'date'],
         ]);
+
+        $announcementAt = filled($validated['announcement_at'] ?? null)
+            ? Carbon::parse($validated['announcement_at'], $displayTimezone)->utc()
+            : null;
 
         $this->eventSettingsService->updateEventDates(
             eventName: $validated['event_name'],
             eventAtUtc: Carbon::parse($validated['event_at'], $displayTimezone)->utc(),
             finalDeadlineAtUtc: Carbon::parse($validated['final_deadline_at'], $displayTimezone)->utc(),
+            announcement: $validated['announcement'] ?? null,
+            announcementAtUtc: $announcementAt,
         );
 
         return redirect()

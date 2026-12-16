@@ -54,6 +54,18 @@
                     Leaderboard
                 </a>
                 <a
+                    href="{{ route('admin.progress.index') }}"
+                    class="rounded-lg px-3 py-2 text-sm font-medium {{ request()->routeIs('admin.progress.*') ? 'bg-school-primary text-white' : 'text-school-dark hover:bg-school-surface' }}"
+                >
+                    Progress
+                </a>
+                <a
+                    href="{{ route('admin.reports.index') }}"
+                    class="rounded-lg px-3 py-2 text-sm font-medium {{ request()->routeIs('admin.reports.*') ? 'bg-school-primary text-white' : 'text-school-dark hover:bg-school-surface' }}"
+                >
+                    Reports
+                </a>
+                <a
                     href="{{ route('admin.event-settings.edit') }}"
                     class="rounded-lg px-3 py-2 text-sm font-medium {{ request()->routeIs('admin.event-settings.*') ? 'bg-school-primary text-white' : 'text-school-dark hover:bg-school-surface' }}"
                 >
