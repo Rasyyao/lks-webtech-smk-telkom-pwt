@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Module;
 use App\Models\Student;
 use App\Services\Submissions\SubmissionService;
+use App\Support\UploadDiagnostics;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -16,6 +17,11 @@ class StudentSubmissionController extends Controller
 
     public function store(Request $request, Module $module): RedirectResponse
     {
+        UploadDiagnostics::assertUploadsSucceeded($request, [
+            'backend_zip' => 'Backend ZIP',
+            'frontend_zip' => 'Frontend ZIP',
+        ]);
+
         $request->validate([
             'backend_zip' => ['nullable', 'file', 'mimes:zip', 'max:51200'],
             'frontend_zip' => ['nullable', 'file', 'mimes:zip', 'max:51200'],

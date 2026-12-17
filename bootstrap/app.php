@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureStudentCode;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -27,4 +28,18 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        $exceptions->render(function (PostTooLargeException $e, Request $request) {
+            if ($request->expectsJson()) {
+                return null;
+            }
+
+            $postMax = (string) ini_get('post_max_size');
+            $uploadMax = (string) ini_get('upload_max_filesize');
+            $iniPath = php_ini_loaded_file() ?: 'php.ini';
+
+            return back()->withErrors([
+                'upload' => "Total upload size exceeds PHP's post_max_size limit (currently {$postMax}; upload_max_filesize is {$uploadMax}). Increase upload_max_filesize = 64M and post_max_size = 128M in {$iniPath}, then restart your PHP server.",
+            ]);
+        });
     })->create();

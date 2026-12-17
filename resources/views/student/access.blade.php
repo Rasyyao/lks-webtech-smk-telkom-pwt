@@ -1,12 +1,12 @@
 @component('layouts.app', ['title' => 'Enter Access Code'])
-    <div class="mx-auto max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
-        <p class="text-xs font-semibold uppercase tracking-widest text-school-primary">Student Access</p>
-        <h1 class="mt-1 text-xl font-bold text-school-dark">Enter your access code</h1>
-        <p class="mt-2 text-sm text-school-muted">
-            Use the 8-character personal code given by your coach. This browser will remember you for 30 days.
+    <div class="mx-auto max-w-md rounded-lg border border-school-border bg-white p-6 sm:p-8">
+        <p class="text-xs font-semibold text-school-primary">Student Access</p>
+        <h1 class="mt-1.5 text-2xl font-bold tracking-tight text-school-dark">Enter your access code</h1>
+        <p class="mt-2 text-sm leading-relaxed text-school-muted">
+            Use the 8-character personal code provided by your coach. This browser remembers your session for 30 days.
         </p>
 
-        <form method="POST" action="{{ route('student.access.store') }}" class="mt-6 space-y-4">
+        <form method="POST" action="{{ route('student.access.store') }}" class="mt-6 space-y-5">
             @csrf
 
             <div>
@@ -21,19 +21,19 @@
                     required
                     autofocus
                     autocomplete="off"
-                    placeholder="e.g. ABCD2345"
-                    class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-base uppercase tracking-widest text-school-dark focus:border-school-primary focus:outline-none"
+                    placeholder="8-character code"
+                    class="mt-1.5 block min-h-11 w-full rounded-md border border-school-border bg-white px-3.5 py-2.5 font-mono text-base uppercase tracking-widest text-school-dark"
                 >
                 @error('access_code')
-                    <p class="mt-2 text-sm text-school-primary">{{ $message }}</p>
+                    <p role="alert" class="mt-2 text-xs font-medium text-school-primary">{{ $message }}</p>
                 @enderror
             </div>
 
             <button
                 type="submit"
-                class="w-full rounded-lg bg-school-primary px-4 py-2.5 text-sm font-medium text-white hover:bg-school-primary-dark"
+                class="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-school-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-school-primary-dark"
             >
-                Continue
+                Continue to dashboard
             </button>
         </form>
     </div>

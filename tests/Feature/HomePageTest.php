@@ -4,9 +4,12 @@ namespace Tests\Feature;
 
 use App\Enums\ModuleFileType;
 use App\Enums\ModuleStatus;
+use App\Enums\SubmissionStatus;
 use App\Models\Module;
 use App\Models\ModuleFile;
 use App\Models\Setting;
+use App\Models\Submission;
+use App\Services\Students\AccessCodeService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -242,5 +245,59 @@ class HomePageTest extends TestCase
 
         $this->get(route('modules.files.download', ['module' => $moduleA, 'file' => $fileOfB]))
             ->assertNotFound();
+    }
+
+    public function test_home_page_shows_active_participants_daily_submission_status_without_scores(): void
+    {
+        // 20 Dec 2026 14:30 WIB = 07:30 UTC
+        $nowWib = Carbon::create(2026, 12, 20, 14, 30, 0, 'Asia/Jakarta');
+        Carbon::setTestNow($nowWib->copy()->utc());
+
+        $accessService = app(AccessCodeService::class);
+        ['student' => $submittedStudent] = $accessService->createStudent('Alya Putri');
+        ['student' => $pendingStudent] = $accessService->createStudent('Bagas Pratama');
+        ['student' => $inactiveStudent] = $accessService->createStudent('Citra Nonaktif');
+        $inactiveStudent->update(['is_active' => false]);
+
+        $module = Module::factory()->create([
+            'title' => 'Daily Practice',
+            'status' => ModuleStatus::Published,
+            'opens_at' => $nowWib->copy()->subHours(4)->utc(),
+            'closes_at' => $nowWib->copy()->addHours(4)->utc(),
+        ]);
+
+        // Alya submitted today at 13:15 WIB with score 93.50 (score must NOT appear on home page)
+        Submission::factory()->create([
+            'student_id' => $submittedStudent->id,
+            'module_id' => $module->id,
+            'status' => SubmissionStatus::Graded,
+            'backend_score' => 93.50,
+            'is_module_check' => false,
+            'created_at' => Carbon::create(2026, 12, 20, 13, 15, 0, 'Asia/Jakarta')->utc(),
+        ]);
+
+        // Bagas submitted yesterday at 23:50 WIB -> counts as Not yet today
+        Submission::factory()->create([
+            'student_id' => $pendingStudent->id,
+            'module_id' => $module->id,
+            'status' => SubmissionStatus::Graded,
+            'backend_score' => 88.25,
+            'is_module_check' => false,
+            'created_at' => Carbon::create(2026, 12, 19, 23, 50, 0, 'Asia/Jakarta')->utc(),
+        ]);
+
+        $response = $this->get('/');
+        $response
+            ->assertOk()
+            ->assertSee('Participants Today')
+            ->assertSee('1 of 2 submitted')
+            ->assertSee('Alya Putri')
+            ->assertSee('Submitted at 13:15 WIB')
+            ->assertSee('Bagas Pratama')
+            ->assertSee('Not yet')
+            ->assertDontSee('Citra Nonaktif')
+            ->assertDontSee('93.50')
+            ->assertDontSee('88.25')
+            ->assertSee('swal-flash-data');
     }
 }

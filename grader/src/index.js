@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { prepareBackend } from './stages/prepare.js';
 import { runBackendBuild } from './stages/backendBuild.js';
-import { resetDatabase } from './stages/database.js';
+import { dropDatabase, generateEphemeralDbName, resetDatabase } from './stages/database.js';
 import { runEndpointTests } from './stages/endpointTest.js';
 import { prepareFrontend, runFrontendBuild } from './stages/frontendBuild.js';
 import { runPageTests } from './stages/pageTest.js';
@@ -31,6 +31,14 @@ export async function gradeSubmission({
 }) {
   const ownedWorkDir = workDir || fs.mkdtempSync(path.join(os.tmpdir(), 'lks-grade-run-'));
   fs.mkdirSync(resultsDir, { recursive: true });
+
+  const shouldRandomizeDb = dbConfig.connection !== 'sqlite' && dbConfig.randomize !== false;
+  const effectiveDbConfig = shouldRandomizeDb
+    ? {
+        ...dbConfig,
+        database: generateEphemeralDbName(submissionId, dbConfig.databasePrefix || 'grading_run'),
+      }
+    : { ...dbConfig };
 
   const stages = [];
   let items = [];
@@ -69,7 +77,7 @@ export async function gradeSubmission({
         const buildRes = await runBackendBuild({
           backendDir,
           resultsDir,
-          dbConfig: { ...dbConfig, backendPort },
+          dbConfig: { ...effectiveDbConfig, backendPort },
         });
         emitStage('backend_build', buildRes.status, buildRes.durationMs);
         stages.push({
@@ -83,9 +91,19 @@ export async function gradeSubmission({
           backendBuilt = true;
           emitStage('database', 'running');
           const dumpPath = path.join(moduleDir, 'public', 'dump.sql');
-          const dbRes = await resetDatabase({ dumpPath, dbConfig });
+          const dbRes = await resetDatabase({
+            dumpPath,
+            dbConfig: effectiveDbConfig,
+            resultsDir,
+            workDir: ownedWorkDir,
+          });
           emitStage('database', dbRes.status, dbRes.durationMs);
-          stages.push({ name: 'database', status: dbRes.status, duration_ms: dbRes.durationMs });
+          stages.push({
+            name: 'database',
+            status: dbRes.status,
+            duration_ms: dbRes.durationMs,
+            log: dbRes.log,
+          });
 
           if (dbRes.systemError) {
             status = 'system_error';
@@ -148,7 +166,8 @@ export async function gradeSubmission({
           const pageRes = await runPageTests({
             moduleDir,
             resultsDir,
-            dbConfig,
+            workDir: ownedWorkDir,
+            dbConfig: effectiveDbConfig,
             backendPort,
             frontendPort,
           });
@@ -174,7 +193,8 @@ export async function gradeSubmission({
                 backendDir,
                 moduleDir,
                 resultsDir,
-                dbConfig,
+                workDir: ownedWorkDir,
+                dbConfig: effectiveDbConfig,
                 backendPort,
                 frontendPort,
               });
@@ -211,6 +231,14 @@ export async function gradeSubmission({
         await frontendServer.stop();
       } catch {
         // Ignore teardown errors
+      }
+    }
+
+    if (shouldRandomizeDb) {
+      try {
+        await dropDatabase({ dbConfig: effectiveDbConfig });
+      } catch {
+        // Best-effort ephemeral DB cleanup
       }
     }
 

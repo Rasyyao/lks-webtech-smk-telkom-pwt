@@ -12,6 +12,8 @@ use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminSubmissionController extends Controller
 {
@@ -62,6 +64,25 @@ class AdminSubmissionController extends Controller
         return view('admin.submissions.show', [
             'submission' => $submission->load(['student', 'module']),
         ]);
+    }
+
+    public function code(Submission $submission): View
+    {
+        return view('admin.submissions.code', [
+            'submission' => $submission->load(['student', 'module']),
+        ]);
+    }
+
+    public function downloadZip(Submission $submission, string $part): StreamedResponse
+    {
+        abort_unless(in_array($part, ['backend', 'frontend'], true), 404);
+
+        $path = $part === 'frontend' ? $submission->frontend_path : $submission->backend_path;
+        abort_if(! is_string($path) || $path === '' || ! Storage::disk('local')->exists($path), 404);
+
+        $filename = "submission-{$submission->id}-{$part}.zip";
+
+        return Storage::disk('local')->download($path, $filename);
     }
 
     public function regrade(Submission $submission): RedirectResponse

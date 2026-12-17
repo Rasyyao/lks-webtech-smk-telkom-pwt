@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ModuleFileType;
+use App\Models\Module;
+use App\Models\ModuleFile;
 use App\Models\Screenshot;
 use App\Models\Student;
 use App\Models\Submission;
@@ -32,10 +35,24 @@ class StudentDashboardController extends Controller
             ->orderByDesc('id')
             ->get();
 
+        $ongoingModule = Module::query()
+            ->ongoing(now()->utc())
+            ->with('files')
+            ->first();
+
+        $ongoingPublicFiles = $ongoingModule !== null
+            ? $ongoingModule->files
+                ->filter(fn (ModuleFile $file): bool => $file->type->isPublic())
+                ->sortBy(fn (ModuleFile $file): int => $file->type === ModuleFileType::Soal ? 0 : 1)
+                ->values()
+            : collect();
+
         return view('student.dashboard', [
             'student' => $student,
             'submissions' => $submissions,
             'progress' => $this->progressService->forStudent($student),
+            'ongoingModule' => $ongoingModule,
+            'ongoingPublicFiles' => $ongoingPublicFiles,
             'displayTimezone' => (string) config('app.display_timezone', 'Asia/Jakarta'),
         ]);
     }

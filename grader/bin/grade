@@ -27,6 +27,8 @@ const dbConfig = {
   host: process.env.GRADER_DB_HOST || '127.0.0.1',
   port: process.env.GRADER_DB_PORT || '3306',
   database: process.env.GRADER_DB_DATABASE || 'grading_db',
+  databasePrefix: process.env.GRADER_DB_PREFIX || 'grading_run',
+  randomize: process.env.GRADER_DB_RANDOMIZE !== 'false',
   username: process.env.GRADER_DB_USERNAME || 'grader',
   password: process.env.GRADER_DB_PASSWORD || '',
   appKey: process.env.GRADER_APP_KEY || 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',

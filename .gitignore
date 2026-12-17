@@ -16,6 +16,8 @@
 /.zed
 /auth.json
 /node_modules
+/grader/node_modules
+/test-results
 /public/build
 /public/css/filament
 /public/fonts-manifest.dev.json

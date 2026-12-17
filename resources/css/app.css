@@ -1,15 +1,155 @@
 @import 'tailwindcss';
+@import 'sweetalert2/dist/sweetalert2.min.css';
+@import 'highlight.js/styles/github.min.css';
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
 
-    --color-school-primary: #d71920;
-    --color-school-primary-dark: #b0141a;
-    --color-school-dark: #1f2937;
-    --color-school-surface: #f8fafc;
-    --color-school-muted: #64748b;
+    --color-school-primary: #c8102e;
+    --color-school-primary-dark: #9e0b22;
+    --color-school-dark: #141413;
+    --color-school-surface: #f6f6f4;
+    --color-school-subtle: #fafaf8;
+    --color-school-border: #e5e5e0;
+    --color-school-muted: #57534e;
+}
+
+@layer base {
+    html {
+        scroll-behavior: smooth;
+    }
+
+    body {
+        background-color: var(--color-school-surface);
+        color: var(--color-school-dark);
+        font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    }
+
+    a[href],
+    button:not(:disabled),
+    summary,
+    select:not(:disabled),
+    input[type="checkbox"]:not(:disabled),
+    input[type="radio"]:not(:disabled),
+    label[for] {
+        cursor: pointer;
+    }
+
+    button:disabled,
+    input:disabled,
+    select:disabled,
+    textarea:disabled {
+        cursor: not-allowed;
+    }
+
+    :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+        outline: 2px solid var(--color-school-primary);
+        outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+            scroll-behavior: auto !important;
+        }
+    }
+}
+
+.lks-hero-surface {
+    background-color: var(--color-school-dark);
+    background-image:
+        radial-gradient(ellipse 70% 80% at 100% 0%, color-mix(in srgb, var(--color-school-primary) 26%, transparent), transparent 65%),
+        radial-gradient(ellipse 50% 60% at 0% 100%, color-mix(in srgb, var(--color-school-primary) 12%, transparent), transparent 60%);
+}
+
+.swal2-popup.lks-swal-popup {
+    border-radius: 0.875rem;
+    border: 1px solid var(--color-school-border);
+    font-family: var(--font-sans);
+    color: var(--color-school-dark);
+    padding: 1.5rem 1.75rem 1.75rem;
+    box-shadow: 0 24px 54px -12px rgb(20 20 19 / 0.22);
+}
+
+.swal2-popup.lks-swal-toast {
+    border-radius: 0.625rem;
+    border: 1px solid var(--color-school-border);
+    font-family: var(--font-sans);
+    color: var(--color-school-dark);
+    box-shadow: 0 12px 30px -8px rgb(20 20 19 / 0.14);
+}
+
+.swal2-title.lks-swal-title {
+    font-size: 1.125rem;
+    font-weight: 700;
+    color: var(--color-school-dark);
+}
+
+.swal2-html-container.lks-swal-html {
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--color-school-muted);
+}
+
+.swal2-actions.lks-swal-actions {
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+    width: 100%;
+}
+
+.lks-swal-confirm,
+.lks-swal-confirm-dark,
+.lks-swal-cancel {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.5rem;
+    font-family: var(--font-sans);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1;
+    min-height: 2.75rem;
+    padding: 0.625rem 1.25rem;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.lks-swal-confirm {
+    border: 1px solid var(--color-school-primary);
+    background-color: var(--color-school-primary);
+    color: #ffffff;
+}
+
+.lks-swal-confirm:hover {
+    border-color: var(--color-school-primary-dark);
+    background-color: var(--color-school-primary-dark);
+}
+
+.lks-swal-confirm-dark {
+    border: 1px solid var(--color-school-dark);
+    background-color: var(--color-school-dark);
+    color: #ffffff;
+}
+
+.lks-swal-confirm-dark:hover {
+    border-color: var(--color-school-primary);
+    background-color: var(--color-school-primary);
+}
+
+.lks-swal-cancel {
+    border: 1px solid var(--color-school-border);
+    background-color: #ffffff;
+    color: var(--color-school-dark);
+    font-weight: 500;
+}
+
+.lks-swal-cancel:hover {
+    background-color: var(--color-school-surface);
 }

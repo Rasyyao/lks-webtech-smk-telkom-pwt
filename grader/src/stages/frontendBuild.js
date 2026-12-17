@@ -2,7 +2,12 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { runCommand, waitForPort } from '../process.js';
-import { inspectZipEntries } from './prepare.js';
+import {
+  detectWrapperPrefix,
+  extractZipSafe,
+  inspectZipEntries,
+  isIgnoredMacMetadata,
+} from './prepare.js';
 
 function isUnsafePath(entryName) {
   const normalized = entryName.replace(/\\/g, '/');
@@ -28,15 +33,26 @@ export async function prepareFrontend({ zipPath, workDir, timeoutMs = 30000 }) {
     return { ok: false, reason: 'Frontend ZIP archive is empty.' };
   }
 
+  const wrapperPrefix = detectWrapperPrefix(entries, 'package.json');
+
   const names = new Set();
   for (const entry of entries) {
     if (isUnsafePath(entry.name)) {
       return { ok: false, reason: `Unsafe path in frontend ZIP: ${entry.name}` };
     }
+    const normalized = entry.name.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    if (!normalized || isIgnoredMacMetadata(normalized)) {
+      continue;
+    }
     if (entry.symlink) {
       return { ok: false, reason: `Frontend ZIP must not contain symlinks: ${entry.name}` };
     }
-    names.add(entry.name.replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''));
+    const unwrapped = wrapperPrefix && normalized.startsWith(wrapperPrefix)
+      ? normalized.slice(wrapperPrefix.length)
+      : normalized;
+    if (unwrapped) {
+      names.add(unwrapped);
+    }
   }
 
   for (const required of ['package.json', 'package-lock.json']) {
@@ -54,13 +70,12 @@ export async function prepareFrontend({ zipPath, workDir, timeoutMs = 30000 }) {
   const frontendDir = path.join(workDir, 'frontend');
   fs.mkdirSync(frontendDir, { recursive: true });
 
-  const extractScript = [
-    'import sys, zipfile',
-    'with zipfile.ZipFile(sys.argv[1], "r") as zf:',
-    '  zf.extractall(sys.argv[2])',
-  ].join('\n');
-
-  const extractRes = await runCommand('python3', ['-c', extractScript, zipPath, frontendDir], { timeoutMs });
+  const extractRes = await extractZipSafe({
+    zipPath,
+    destDir: frontendDir,
+    wrapperPrefix,
+    timeoutMs,
+  });
   if (extractRes.code !== 0) {
     return { ok: false, reason: 'Failed to extract frontend ZIP archive.' };
   }

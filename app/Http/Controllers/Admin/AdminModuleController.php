@@ -14,8 +14,10 @@ use App\Models\Submission;
 use App\Models\TestItem;
 use App\Services\Grading\ScoreCalculator;
 use App\Services\Modules\CollectionParser;
+use App\Services\Modules\ModulePublishReadiness;
 use App\Services\Modules\ModuleScheduleService;
 use App\Services\Modules\SpecParser;
+use App\Support\UploadDiagnostics;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -24,11 +26,13 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminModuleController extends Controller
 {
     public function __construct(
         private readonly ModuleScheduleService $scheduleService,
+        private readonly ModulePublishReadiness $publishReadiness,
         private readonly CollectionParser $collectionParser,
         private readonly SpecParser $specParser,
         private readonly ScoreCalculator $scoreCalculator,
@@ -40,6 +44,7 @@ class AdminModuleController extends Controller
 
         $statusFilter = $request->query('status');
         $modules = Module::query()
+            ->with('files')
             ->when(filled($statusFilter), fn ($q) => $q->where('status', $statusFilter))
             ->orderByDesc('opens_at')
             ->orderByDesc('id')
@@ -65,20 +70,74 @@ class AdminModuleController extends Controller
     {
         $this->authorize('create', Module::class);
 
+        UploadDiagnostics::assertUploadsSucceeded($request, [
+            'soal_file' => 'Soal & Design PDF',
+            'media_file' => 'Media Package ZIP',
+            'dump_file' => 'Database Dump',
+            'public_collection_file' => 'Public Collection JSON',
+        ]);
+
         $data = $this->validateModuleData($request);
+        $request->validate([
+            'soal_file' => ['nullable', 'file', 'max:51200'],
+            'media_file' => ['nullable', 'file', 'max:51200'],
+            'dump_file' => ['nullable', 'file', 'max:51200'],
+            'public_collection_file' => ['nullable', 'file', 'max:51200'],
+        ]);
+
         $module = Module::query()->create($data);
+
+        $initialUploads = [
+            'soal_file' => ModuleFileType::Soal,
+            'media_file' => ModuleFileType::Media,
+            'dump_file' => ModuleFileType::Dump,
+            'public_collection_file' => ModuleFileType::PublicCollection,
+        ];
+
+        $uploadedCount = 0;
+
+        foreach ($initialUploads as $inputName => $fileType) {
+            if (! $request->hasFile($inputName)) {
+                continue;
+            }
+
+            $uploaded = $request->file($inputName);
+            $path = $uploaded->store("modules/{$module->id}", 'local');
+
+            $module->files()->create([
+                'type' => $fileType,
+                'path' => $path,
+                'original_name' => $uploaded->getClientOriginalName(),
+            ]);
+
+            $uploadedCount++;
+        }
+
+        $statusMessage = $uploadedCount > 0
+            ? "Module {$module->title} created with {$uploadedCount} ".Str::plural('file', $uploadedCount).'.'
+            : "Module {$module->title} created.";
 
         return redirect()
             ->route('admin.modules.edit', $module)
-            ->with('status', "Module {$module->title} created.");
+            ->with('status', $statusMessage);
     }
 
     public function edit(Module $module): View
     {
         $this->authorize('update', $module);
 
+        $latestCheck = $module->submissions()
+            ->where('is_module_check', true)
+            ->with(['stageResults', 'itemResults.testItem'])
+            ->orderByDesc('id')
+            ->first();
+
+        $module->load(['files', 'testItems' => fn ($q) => $q->orderBy('sort_order')]);
+
         return view('admin.modules.edit', [
-            'module' => $module->load(['files', 'testItems' => fn ($q) => $q->orderBy('sort_order')]),
+            'module' => $module,
+            'latestCheck' => $latestCheck,
+            'readiness' => $this->publishReadiness->evaluate($module, $latestCheck),
             'statuses' => ModuleStatus::cases(),
             'fileTypes' => ModuleFileType::cases(),
             'displayTimezone' => (string) config('app.display_timezone', 'Asia/Jakarta'),
@@ -123,6 +182,10 @@ class AdminModuleController extends Controller
     {
         $this->authorize('update', $module);
 
+        UploadDiagnostics::assertUploadsSucceeded($request, [
+            'file' => 'Module file',
+        ]);
+
         $validated = $request->validate([
             'type' => ['required', Rule::enum(ModuleFileType::class)],
             'file' => ['required', 'file', 'max:51200'],
@@ -143,6 +206,54 @@ class AdminModuleController extends Controller
         return back()->with('status', 'File uploaded.');
     }
 
+    public function quickUploadFile(Request $request): RedirectResponse
+    {
+        UploadDiagnostics::assertUploadsSucceeded($request, [
+            'file' => 'Module file',
+        ]);
+
+        $validated = $request->validate([
+            'module_id' => ['required', 'integer', 'exists:modules,id'],
+            'type' => ['required', Rule::enum(ModuleFileType::class)],
+            'file' => ['required', 'file', 'max:51200'],
+        ]);
+
+        $module = Module::query()->findOrFail($validated['module_id']);
+        $this->authorize('update', $module);
+
+        $uploaded = $request->file('file');
+        $path = $uploaded->store("modules/{$module->id}", 'local');
+        $type = ModuleFileType::from($validated['type']);
+
+        $module->files()->create([
+            'type' => $type,
+            'path' => $path,
+            'original_name' => $uploaded->getClientOriginalName(),
+        ]);
+
+        $this->scheduleService->bumpVersionIfNeeded($module, $type);
+
+        return back()->with('status', "Uploaded {$type->label()} ({$uploaded->getClientOriginalName()}) to {$module->title}.");
+    }
+
+    public function downloadFile(Module $module, ModuleFile $file): StreamedResponse
+    {
+        $this->authorize('view', $module);
+        abort_if($file->module_id !== $module->id, 404);
+        abort_if(! Storage::disk('local')->exists($file->path), 404);
+
+        return Storage::disk('local')->download($file->path, $file->original_name);
+    }
+
+    public function referenceCode(Module $module): View
+    {
+        $this->authorize('view', $module);
+
+        return view('admin.modules.reference-code', [
+            'module' => $module,
+        ]);
+    }
+
     public function destroyFile(Module $module, ModuleFile $file): RedirectResponse
     {
         $this->authorize('update', $module);
@@ -160,6 +271,10 @@ class AdminModuleController extends Controller
     public function importCollection(Request $request, Module $module): RedirectResponse
     {
         $this->authorize('update', $module);
+
+        UploadDiagnostics::assertUploadsSucceeded($request, [
+            'collection' => 'Postman collection',
+        ]);
 
         $request->validate([
             'collection' => ['required', 'file', 'max:10240'],
@@ -181,6 +296,26 @@ class AdminModuleController extends Controller
             'path' => $path,
             'original_name' => $uploaded->getClientOriginalName(),
         ]);
+
+        if ($request->boolean('publish_for_students')) {
+            $sanitizedJson = $this->collectionParser->sanitizeForStudents($json);
+            $baseName = pathinfo($uploaded->getClientOriginalName(), PATHINFO_FILENAME);
+            $publicOriginalName = "{$baseName}.public.postman_collection.json";
+            $publicPath = "modules/{$module->id}/".Str::uuid().'.postman_collection.json';
+
+            $module->files()->where('type', ModuleFileType::PublicCollection)->get()->each(function (ModuleFile $old): void {
+                Storage::disk('local')->delete($old->path);
+                $old->delete();
+            });
+
+            Storage::disk('local')->put($publicPath, $sanitizedJson);
+
+            $module->files()->create([
+                'type' => ModuleFileType::PublicCollection,
+                'path' => $publicPath,
+                'original_name' => $publicOriginalName,
+            ]);
+        }
 
         $importedCodes = [];
 
@@ -224,6 +359,10 @@ class AdminModuleController extends Controller
     public function importSpec(Request $request, Module $module): RedirectResponse
     {
         $this->authorize('update', $module);
+
+        UploadDiagnostics::assertUploadsSucceeded($request, [
+            'spec' => 'Playwright spec',
+        ]);
 
         $request->validate([
             'spec' => ['required', 'file', 'max:10240'],
@@ -360,7 +499,9 @@ class AdminModuleController extends Controller
 
         GradeSubmission::dispatch($submission->id);
 
-        return back()->with('status', "Module check queued (run #{$submission->id}).");
+        return redirect()
+            ->route('admin.worker.index', ['run' => $submission->id])
+            ->with('status', "Module check queued (run #{$submission->id}). Track progress below.");
     }
 
     /**

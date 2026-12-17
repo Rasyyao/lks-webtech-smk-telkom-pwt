@@ -7,6 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { gradeSubmission } from '../src/index.js';
 import { isPortOpen, runCommand } from '../src/process.js';
 import { sanitizeMessage } from '../src/sanitize.js';
+import { generateEphemeralDbName } from '../src/stages/database.js';
+import { buildExpect } from '../src/stages/endpointTest.js';
+import { prepareBackend } from '../src/stages/prepare.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..', '..');
@@ -144,4 +147,58 @@ test('frontend build serves reference frontend on port 8200 and cleans up afterw
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('prepareBackend auto-unwraps a single top-level Finder wrapper folder and ignores __MACOSX', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lks-unwrap-test-'));
+  const wrappedZip = path.join(tmpDir, 'reference-backend.zip');
+  const workDir = path.join(tmpDir, 'work');
+
+  try {
+    const script = [
+      'import sys, zipfile',
+      'with zipfile.ZipFile(sys.argv[1], "w") as zf:',
+      '  zf.writestr("reference-backend/", "")',
+      '  zf.writestr("__MACOSX/._reference-backend", "junk")',
+      '  zf.writestr("reference-backend/composer.json", "{}")',
+      '  zf.writestr("reference-backend/composer.lock", "{}")',
+      '  zf.writestr("reference-backend/artisan", "#!/usr/bin/env php")',
+      '  zf.writestr("reference-backend/routes/api.php", "<?php")',
+      '  zf.writestr("__MACOSX/reference-backend/._composer.json", "junk")',
+      '  zf.writestr("reference-backend/.DS_Store", "junk")',
+    ].join('\n');
+
+    const res = await runCommand('python3', ['-c', script, wrappedZip], { timeoutMs: 15000 });
+    assert.equal(res.code, 0);
+
+    const prep = await prepareBackend({ zipPath: wrappedZip, workDir });
+    assert.equal(prep.ok, true, prep.reason);
+    assert.equal(fs.existsSync(path.join(prep.backendDir, 'composer.json')), true);
+    assert.equal(fs.existsSync(path.join(prep.backendDir, 'routes', 'api.php')), true);
+    assert.equal(fs.existsSync(path.join(prep.backendDir, '__MACOSX')), false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('generateEphemeralDbName creates unique SQL-safe randomized database names per run', () => {
+  const name1 = generateEphemeralDbName(42, 'grading_run');
+  const name2 = generateEphemeralDbName(42, 'grading_run');
+
+  assert.match(name1, /^grading_run_42_[0-9a-f]{8}$/);
+  assert.match(name2, /^grading_run_42_[0-9a-f]{8}$/);
+  assert.notEqual(name1, name2);
+});
+
+test('buildExpect supports Chai chains used by Postman v2.1 grading suites', () => {
+  buildExpect({ id: 1, name: 'Course', score: 99.5, tags: ['php', 'vue'] }).to.include.keys('id', 'name');
+  buildExpect({ id: 1 }).to.have.property('id', 1);
+  buildExpect({ id: 1 }).to.not.have.property('password');
+  buildExpect(99.5).to.be.closeTo(100, 0.5);
+  buildExpect(null).to.be.null;
+  buildExpect('abc123').to.not.be.empty;
+  buildExpect('abc123').to.match(/^[a-z0-9]+$/);
+  buildExpect(['a', 'b', 'c']).to.include.members(['a', 'c']);
+  assert.throws(() => buildExpect({ id: 1 }).to.have.property('missing'));
+  assert.throws(() => buildExpect('').to.not.be.empty);
 });

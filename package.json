@@ -15,5 +15,9 @@
     },
     "optionalDependencies": {
         "@laravel/multiplex": "^0.4.1"
+    },
+    "dependencies": {
+        "highlight.js": "^11.13.0",
+        "sweetalert2": "^11.26.28"
     }
 }

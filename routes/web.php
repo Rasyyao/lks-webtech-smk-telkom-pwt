@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\AdminProgressController;
 use App\Http\Controllers\Admin\AdminReportController;
 use App\Http\Controllers\Admin\AdminStudentController;
 use App\Http\Controllers\Admin\AdminSubmissionController;
+use App\Http\Controllers\Admin\AdminTimelineController;
 use App\Http\Controllers\PublicModuleFileController;
 use App\Http\Controllers\StudentAccessController;
 use App\Http\Controllers\StudentDashboardController;
@@ -65,12 +66,19 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::post('/modules/{module}/import-collection', [AdminModuleController::class, 'importCollection'])->name('modules.import-collection');
         Route::post('/modules/{module}/import-spec', [AdminModuleController::class, 'importSpec'])->name('modules.import-spec');
         Route::put('/modules/{module}/test-items', [AdminModuleController::class, 'updateTestItems'])->name('modules.test-items.update');
+        Route::post('/modules/quick-upload', [AdminModuleController::class, 'quickUploadFile'])->name('modules.files.quick-upload');
         Route::post('/modules/{module}/files', [AdminModuleController::class, 'storeFile'])->name('modules.files.store');
+        Route::get('/modules/{module}/reference-code', [AdminModuleController::class, 'referenceCode'])->name('modules.reference-code');
+        Route::get('/modules/{module}/files/{file}', [AdminModuleController::class, 'downloadFile'])->name('modules.files.download');
         Route::delete('/modules/{module}/files/{file}', [AdminModuleController::class, 'destroyFile'])->name('modules.files.destroy');
 
         Route::get('/submissions', [AdminSubmissionController::class, 'index'])->name('submissions.index');
         Route::post('/submissions/regrade-frontends', [AdminSubmissionController::class, 'regradeStoredFrontends'])->name('submissions.regrade-frontends');
         Route::get('/submissions/{submission}', [AdminSubmissionController::class, 'show'])->name('submissions.show');
+        Route::get('/submissions/{submission}/code', [AdminSubmissionController::class, 'code'])->name('submissions.code');
+        Route::get('/submissions/{submission}/download/{part}', [AdminSubmissionController::class, 'downloadZip'])
+            ->whereIn('part', ['backend', 'frontend'])
+            ->name('submissions.download-zip');
         Route::post('/submissions/{submission}/regrade', [AdminSubmissionController::class, 'regrade'])->name('submissions.regrade');
         Route::post('/submissions/{submission}/override', [AdminSubmissionController::class, 'override'])->name('submissions.override');
         Route::post('/submissions/{submission}/design-rating', [AdminSubmissionController::class, 'rateDesign'])->name('submissions.design-rating');
@@ -83,5 +91,12 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
 
         Route::get('/event-settings', [AdminEventSettingsController::class, 'edit'])->name('event-settings.edit');
         Route::put('/event-settings', [AdminEventSettingsController::class, 'update'])->name('event-settings.update');
+
+        Route::get('/timeline', [AdminTimelineController::class, 'index'])->name('timeline.index');
+        Route::post('/timeline', [AdminTimelineController::class, 'store'])->name('timeline.store');
+        Route::put('/timeline/{timelineItem}', [AdminTimelineController::class, 'update'])->name('timeline.update');
+        Route::delete('/timeline/{timelineItem}', [AdminTimelineController::class, 'destroy'])->name('timeline.destroy');
+
+        Route::view('/worker', 'admin.worker.index')->name('worker.index');
     });
 });

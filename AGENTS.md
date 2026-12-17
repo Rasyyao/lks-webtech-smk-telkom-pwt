@@ -17,7 +17,7 @@ If the code and the docs disagree, stop and ask. If a requirement changes, updat
 
 1. Build only the day or phase you are asked for. Launch scope comes first. Do not build P1 or P2 features unless asked.
 2. Do not add AI features, Docker or Redis in version 1.
-3. Only `SubmissionRunner` may start the grader, and always through `sudo -n -u grader`.
+3. Only `SubmissionRunner` may start the grader, and in production always through `sudo -n -u grader` (local development may disable sudo via `GRADER_USE_SUDO=false` when no `grader` OS user exists).
 4. Never run student code as the website's user. The grader must never connect to `lks_app`.
 5. Put every score formula in `ScoreCalculator`. The grader sends results, never scores.
 6. Give student processes a minimal environment. Never pass them the website's variables.

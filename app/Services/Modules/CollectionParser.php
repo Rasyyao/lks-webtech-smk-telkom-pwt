@@ -63,6 +63,41 @@ class CollectionParser
     }
 
     /**
+     * Create a student-safe Postman v2.1 collection JSON with all endpoints, folders,
+     * headers, variables, and sample bodies preserved, while stripping grading test scripts.
+     */
+    public function sanitizeForStudents(string $json): string
+    {
+        $decoded = json_decode($json, true);
+
+        if (! is_array($decoded)) {
+            return $json;
+        }
+
+        $sanitized = $this->stripEventsRecursively($decoded);
+
+        return (string) json_encode($sanitized, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $node
+     * @return array<string, mixed>
+     */
+    private function stripEventsRecursively(array $node): array
+    {
+        unset($node['event']);
+
+        if (isset($node['item']) && is_array($node['item'])) {
+            $node['item'] = array_map(
+                fn (mixed $child): mixed => is_array($child) ? $this->stripEventsRecursively($child) : $child,
+                $node['item'],
+            );
+        }
+
+        return $node;
+    }
+
+    /**
      * @param  array<int, mixed>  $nodes
      * @param  list<array<string, mixed>>  $acc
      */

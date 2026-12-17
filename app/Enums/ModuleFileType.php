@@ -22,4 +22,44 @@ enum ModuleFileType: string
             self::PublicCollection,
         ], true);
     }
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::Soal => 'Soal & Design (PDF)',
+            self::Media => 'Media Package (ZIP)',
+            self::Dump => 'Database Dump (.sql)',
+            self::PublicCollection => 'Postman Collection (JSON)',
+            self::Collection => 'Grading Collection (Private)',
+            self::PlaywrightSpec => 'Playwright Spec (Private)',
+            self::ReferenceBackend => 'Reference Backend (Private)',
+            self::ReferenceFrontend => 'Reference Frontend (Private)',
+        };
+    }
+
+    /**
+     * @return list<self>
+     */
+    public static function publicCases(): array
+    {
+        return [
+            self::Soal,
+            self::Media,
+            self::Dump,
+            self::PublicCollection,
+        ];
+    }
+
+    /**
+     * @return list<self>
+     */
+    public static function privateCases(): array
+    {
+        return [
+            self::Collection,
+            self::PlaywrightSpec,
+            self::ReferenceBackend,
+            self::ReferenceFrontend,
+        ];
+    }
 }

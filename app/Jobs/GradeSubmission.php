@@ -8,6 +8,7 @@ use App\Services\Grading\ResultImporter;
 use App\Services\Grading\SubmissionRunner;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 class GradeSubmission implements ShouldQueue
@@ -47,6 +48,14 @@ class GradeSubmission implements ShouldQueue
 
         if ($submission === null) {
             return;
+        }
+
+        if ($exception !== null) {
+            $timestamp = now()->timezone((string) config('app.display_timezone', 'Asia/Jakarta'))->format('H:i:s');
+            Storage::disk('local')->append(
+                "logs/{$submission->id}/terminal.log",
+                "[{$timestamp} WIB] [exception] {$exception->getMessage()}",
+            );
         }
 
         // System error never saves a score

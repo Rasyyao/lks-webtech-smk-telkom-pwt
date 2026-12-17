@@ -23,6 +23,7 @@ class SubmissionRunner
         $dataDir = rtrim((string) config('grader.data_dir', '/srv/grader'), '/');
         $binary = (string) config('grader.binary', '/opt/grader/bin/grade');
         $sudoUser = (string) config('grader.sudo_user', 'grader');
+        $useSudo = app()->environment('production') || (bool) config('grader.use_sudo', true);
         $timeout = (int) config('grader.process_timeout', 1260);
 
         $inboxDir = "{$dataDir}/inbox/{$submission->id}";
@@ -30,52 +31,114 @@ class SubmissionRunner
         $moduleDirName = "{$submission->module_id}-v{$submission->module_version}";
         $moduleDir = "{$dataDir}/modules/{$moduleDirName}";
 
-        $this->prepareFiles($submission, $inboxDir, $moduleDir, $moduleDirName);
+        $command = $useSudo
+            ? ['sudo', '-n', '-u', $sudoUser, $binary, (string) $submission->id]
+            : [$binary, (string) $submission->id];
+
+        $this->resetTerminalLog($submission);
+        $this->appendTerminalLog($submission, "=== Grading run #{$submission->id} started (module {$moduleDirName}) ===");
+        $this->appendTerminalLog($submission, "Data dir: {$dataDir}");
+        $this->appendTerminalLog($submission, '$ '.implode(' ', $command));
+
+        $this->prepareFiles($submission, $dataDir, $inboxDir, $moduleDir, $moduleDirName);
+
+        $graderEnv = [
+            'GRADER_DATA_DIR' => $dataDir,
+            'GRADER_DB_CONNECTION' => (string) config('grader.db.connection', 'mysql'),
+            'GRADER_DB_HOST' => (string) config('grader.db.host', '127.0.0.1'),
+            'GRADER_DB_PORT' => (string) config('grader.db.port', '3306'),
+            'GRADER_DB_DATABASE' => (string) config('grader.db.database', 'grading_db'),
+            'GRADER_DB_PREFIX' => (string) config('grader.db.prefix', 'grading_run'),
+            'GRADER_DB_RANDOMIZE' => config('grader.db.randomize', true) ? 'true' : 'false',
+            'GRADER_DB_USERNAME' => (string) config('grader.db.username', 'grader'),
+            'GRADER_DB_PASSWORD' => (string) config('grader.db.password', ''),
+        ];
 
         try {
-            $result = Process::timeout($timeout)->run(
-                ['sudo', '-n', '-u', $sudoUser, $binary, (string) $submission->id],
-                function (string $type, string $output) use ($submission): void {
-                    if ($type !== 'out') {
-                        return;
-                    }
+            $result = Process::timeout($timeout)
+                ->env($graderEnv)
+                ->run(
+                    $command,
+                    function (string $type, string $output) use ($submission): void {
+                        $prefix = $type === 'err' ? '[stderr] ' : '';
 
-                    foreach (explode("\n", $output) as $line) {
-                        $this->handleStageLine($submission, trim($line));
-                    }
-                },
-            );
+                        foreach (explode("\n", str_replace(["\r\n", "\r"], "\n", $output)) as $rawLine) {
+                            $trimmed = trim($rawLine);
+                            if ($trimmed === '') {
+                                continue;
+                            }
+
+                            $this->appendTerminalLog($submission, $prefix.$trimmed);
+
+                            if ($type === 'out') {
+                                $this->handleStageLine($submission, $trimmed);
+                            }
+                        }
+                    },
+                );
 
             if ($result->failed()) {
-                throw new RuntimeException('Grader exited with code '.$result->exitCode());
+                $exitCode = $result->exitCode();
+                $errTail = trim($result->errorOutput());
+                $this->appendTerminalLog($submission, "=== Process exited with code {$exitCode} ===");
+                if ($errTail !== '') {
+                    $this->appendTerminalLog($submission, "[error] {$errTail}");
+                }
+
+                throw new RuntimeException('Grader exited with code '.$exitCode.($errTail !== '' ? ': '.$errTail : ''));
             }
 
             $resultPath = "{$resultsDir}/result.json";
 
             if (! File::exists($resultPath)) {
+                $this->appendTerminalLog($submission, '[error] Grader did not produce result.json.');
+
                 throw new RuntimeException('Grader did not produce result.json.');
             }
 
             $decoded = json_decode((string) File::get($resultPath), true);
 
             if (! is_array($decoded)) {
+                $this->appendTerminalLog($submission, '[error] Grader produced invalid JSON in result.json.');
+
                 throw new RuntimeException('Grader produced invalid JSON in result.json.');
             }
 
             $this->archiveLogs($submission, $resultsDir, $decoded);
 
+            $resultStatus = (string) ($decoded['status'] ?? 'unknown');
+            $resultMessage = trim((string) ($decoded['status_message'] ?? $decoded['message'] ?? ''));
+
+            if ($resultMessage !== '') {
+                $this->appendTerminalLog($submission, "[result] status={$resultStatus}: {$resultMessage}");
+            }
+
+            $this->appendTerminalLog($submission, "=== Grading run #{$submission->id} finished (status: {$resultStatus}) ===");
+
             return $decoded;
         } finally {
-            File::deleteDirectory($inboxDir);
-            File::deleteDirectory($resultsDir);
+            if (File::isDirectory($inboxDir)) {
+                File::deleteDirectory($inboxDir);
+            }
+            if (File::isDirectory($resultsDir)) {
+                File::deleteDirectory($resultsDir);
+            }
         }
     }
 
-    private function prepareFiles(Submission $submission, string $inboxDir, string $moduleDir, string $moduleDirName): void
+    private function prepareFiles(Submission $submission, string $dataDir, string $inboxDir, string $moduleDir, string $moduleDirName): void
     {
-        File::ensureDirectoryExists($inboxDir);
-        File::ensureDirectoryExists("{$moduleDir}/public");
-        File::ensureDirectoryExists("{$moduleDir}/private");
+        try {
+            File::ensureDirectoryExists($inboxDir);
+            File::ensureDirectoryExists("{$moduleDir}/public");
+            File::ensureDirectoryExists("{$moduleDir}/private");
+        } catch (\Throwable $e) {
+            throw new RuntimeException(
+                "Cannot create grader workspace inside '{$dataDir}' ({$e->getMessage()}). Set a writable GRADER_DATA_DIR in .env (for example storage/app/grader locally, or create /srv/grader owned by grader on Linux).",
+                0,
+                $e,
+            );
+        }
 
         $meta = [
             'submission_id' => $submission->id,
@@ -98,6 +161,17 @@ class SubmissionRunner
 
         $module = $submission->module()->with('files')->firstOrFail();
 
+        $moduleConfig = array_merge([
+            'slug' => $module->slug,
+            'title' => $module->title,
+            'weights' => [
+                'backend' => $module->backend_weight,
+                'frontend' => $module->frontend_weight,
+            ],
+        ], is_array($module->config) ? $module->config : []);
+
+        File::put("{$moduleDir}/module.json", json_encode($moduleConfig, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+
         foreach ($module->files as $file) {
             if (! Storage::disk('local')->exists($file->path)) {
                 continue;
@@ -106,6 +180,9 @@ class SubmissionRunner
             $target = match ($file->type) {
                 ModuleFileType::Dump => "{$moduleDir}/public/dump.sql",
                 ModuleFileType::Collection => "{$moduleDir}/private/collection.json",
+                ModuleFileType::PlaywrightSpec => "{$moduleDir}/private/module.spec.ts",
+                ModuleFileType::ReferenceBackend => "{$moduleDir}/private/reference-backend.zip",
+                ModuleFileType::ReferenceFrontend => "{$moduleDir}/private/reference-frontend.zip",
                 default => null,
             };
 
@@ -150,6 +227,17 @@ class SubmissionRunner
      *
      * @param  array<string, mixed>  $decoded
      */
+    private function resetTerminalLog(Submission $submission): void
+    {
+        Storage::disk('local')->put("logs/{$submission->id}/terminal.log", '');
+    }
+
+    private function appendTerminalLog(Submission $submission, string $line): void
+    {
+        $timestamp = now()->timezone((string) config('app.display_timezone', 'Asia/Jakarta'))->format('H:i:s');
+        Storage::disk('local')->append("logs/{$submission->id}/terminal.log", "[{$timestamp} WIB] {$line}");
+    }
+
     private function archiveLogs(Submission $submission, string $resultsDir, array &$decoded): void
     {
         if (! isset($decoded['stages']) || ! is_array($decoded['stages'])) {

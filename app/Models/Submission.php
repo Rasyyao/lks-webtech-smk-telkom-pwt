@@ -79,4 +79,9 @@ class Submission extends Model
     {
         return $this->hasMany(Screenshot::class);
     }
+
+    public function codeComments(): HasMany
+    {
+        return $this->hasMany(SubmissionCodeComment::class);
+    }
 }
