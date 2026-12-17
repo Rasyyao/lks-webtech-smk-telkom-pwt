@@ -34,6 +34,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $title ?? 'Coach Panel' }} | LKS Training Platform</title>
+    <link rel="icon" type="image/png" href="{{ asset('images/telkom-icon.png') }}">
+    <link rel="apple-touch-icon" href="{{ asset('images/telkom-icon.png') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>
@@ -48,15 +50,17 @@
     <div class="min-h-screen lg:flex">
         {{-- Desktop Sidebar --}}
         <aside class="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-school-border lg:bg-white">
-            <div class="flex h-16 items-center gap-3 border-b border-school-border px-6">
-                <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-3">
-                    <span class="inline-flex h-8 w-8 items-center justify-center rounded-md bg-school-primary text-xs font-bold tracking-tight text-white">
-                        LKS
-                    </span>
-                    <div>
-                        <p class="text-sm font-semibold leading-none text-school-dark">Coach Panel</p>
-                        <p class="mt-1 text-xs leading-none text-school-muted">SMK Telkom Purwokerto</p>
-                    </div>
+            <div class="flex h-16 items-center border-b border-school-border px-5">
+                <a href="{{ route('admin.dashboard') }}" class="flex min-h-11 items-center gap-2.5">
+                    <img
+                        src="{{ asset('images/telkom.png') }}"
+                        alt="SMK Telkom Purwokerto"
+                        width="1000"
+                        height="287"
+                        class="h-7 w-auto shrink-0 object-contain"
+                    >
+                    <span class="h-4 w-px bg-school-border" aria-hidden="true"></span>
+                    <span class="text-xs font-semibold leading-none text-school-muted">Coach</span>
                 </a>
             </div>
 
@@ -178,7 +182,17 @@
                 class="fixed inset-y-0 left-0 z-50 hidden w-72 max-w-[85vw] flex-col border-r border-school-border bg-white shadow-xl lg:hidden"
             >
                 <div class="flex h-16 items-center justify-between border-b border-school-border px-5">
-                    <span class="text-sm font-semibold text-school-dark">Coach Panel</span>
+                    <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-2.5">
+                        <img
+                            src="{{ asset('images/telkom.png') }}"
+                            alt="SMK Telkom Purwokerto"
+                            width="1000"
+                            height="287"
+                            class="h-7 w-auto shrink-0 object-contain"
+                        >
+                        <span class="h-4 w-px bg-school-border" aria-hidden="true"></span>
+                        <span class="text-xs font-semibold text-school-muted">Coach</span>
+                    </a>
                     <button
                         type="button"
                         id="admin-menu-close"

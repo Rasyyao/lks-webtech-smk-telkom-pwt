@@ -12,6 +12,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ $title ?? 'LKS Web Technology Training' }}</title>
+    <link rel="icon" type="image/png" href="{{ asset('images/telkom-icon.png') }}">
+    <link rel="apple-touch-icon" href="{{ asset('images/telkom-icon.png') }}">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
 </head>
@@ -26,13 +28,15 @@
     <header class="sticky top-0 z-30 border-b border-school-border bg-white/95 backdrop-blur-sm">
         <div class="mx-auto flex w-full max-w-[1920px] flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
             <a href="{{ route('home') }}" class="flex min-h-11 items-center gap-3">
-                <span class="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-school-primary text-xs font-bold tracking-tight text-white">
-                    LKS
-                </span>
-                <div>
-                    <p class="text-sm font-bold leading-none tracking-tight text-school-dark">LKS Web Technology</p>
-                    <p class="mt-1 text-xs leading-none text-school-muted">SMK Telkom Purwokerto</p>
-                </div>
+                <img
+                    src="{{ asset('images/telkom.png') }}"
+                    alt="SMK Telkom Purwokerto"
+                    width="1000"
+                    height="287"
+                    class="h-8 w-auto shrink-0 object-contain"
+                >
+                <span class="hidden h-5 w-px bg-school-border sm:inline-block" aria-hidden="true"></span>
+                <span class="hidden text-xs font-semibold tracking-tight text-school-muted sm:inline">LKS Web Technology</span>
             </a>
 
             <nav aria-label="Primary navigation" class="flex flex-wrap items-center gap-1.5 sm:gap-2">
